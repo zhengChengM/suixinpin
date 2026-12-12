@@ -389,8 +389,10 @@ export default {
     },
     exportCanvasStyle() {
       const base = 'width:' + this.exportW + 'px;height:' + this.exportH + 'px;'
-      // 小程序 canvas 属于原生组件，导出前挪到屏幕外，避免盖住界面
-      return this.isMp ? base + 'left:-10000px;top:0;opacity:0;' : base
+      // 小程序 canvas 是原生组件，必须留在屏幕内才能截图，用极低透明度隐藏
+      return this.isMp
+        ? base + 'position:fixed;left:0;top:0;opacity:0.01;pointer-events:none;'
+        : base
     },
     mirrorKey() {
       if (this.mirrorX && this.mirrorY) return 'both'
@@ -766,7 +768,7 @@ export default {
           // App / 小程序端：离屏 uni canvas 绘制后保存到相册
           const scene = buildScene(kind, cells, {
             title: this.title,
-            maxSize: this.isMp ? 1400 : 1600
+            maxSize: this.isMp ? 1200 : 1600
           })
           this.exportW = scene.width
           this.exportH = scene.height
@@ -808,7 +810,11 @@ export default {
             }
           })
         } else {
-          uni.showToast({ title: '导出失败，请重试', icon: 'none', duration: 1400 })
+          uni.showToast({
+            title: msg ? '导出失败：' + String(msg).slice(0, 40) : '导出失败，请重试',
+            icon: 'none',
+            duration: 2200
+          })
         }
       } finally {
         this.exporting = false

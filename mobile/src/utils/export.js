@@ -543,19 +543,27 @@ function renderToCanvas2D(scene, canvasId, component) {
         node.height = scene.height
         const ctx = decorateCanvas2D(node.getContext('2d'))
         paintSceneUni(ctx, scene, false)
-        const options = {
-          canvas: node,
-          x: 0,
-          y: 0,
-          width: scene.width,
-          height: scene.height,
-          destWidth: scene.width,
-          destHeight: scene.height,
-          success: (r) => finish(resolve, r.tempFilePath),
-          fail: (err) => finish(reject, err)
+        const snapshot = (retry) => {
+          const options = {
+            canvas: node,
+            x: 0,
+            y: 0,
+            width: scene.width,
+            height: scene.height,
+            destWidth: scene.width,
+            destHeight: scene.height,
+            success: (r) => finish(resolve, r.tempFilePath),
+            fail: (err) => {
+              // 真机上首帧偶发未就绪，重试一次
+              if (retry) return setTimeout(() => snapshot(false), 240)
+              finish(reject, err)
+            }
+          }
+          if (typeof tt !== 'undefined' && tt.canvasToTempFilePath) tt.canvasToTempFilePath(options)
+          else uni.canvasToTempFilePath(options)
         }
-        if (typeof tt !== 'undefined' && tt.canvasToTempFilePath) tt.canvasToTempFilePath(options)
-        else uni.canvasToTempFilePath(options)
+        // 等一帧让绘制结果真正落到画布上再截图
+        setTimeout(() => snapshot(true), 80)
       })
   })
 }
