@@ -46,6 +46,12 @@
         <text class="section-title">{{ trashMode ? '回收站' : '最近作品' }}</text>
         <view class="section-right">
           <text class="section-count">{{ shownList.length }} 个</text>
+          <view v-if="trashMode && trashList.length" class="section-link section-link--danger" @tap="confirmEmptyTrash">
+            清空
+          </view>
+          <view v-if="!trashMode && list.length" class="section-link" @tap="toggleSelect">
+            {{ selectMode ? '取消' : '选择' }}
+          </view>
           <view class="section-link" @tap="toggleTrash">{{ trashMode ? '返回作品' : '回收站' }}</view>
         </view>
       </view>
@@ -79,7 +85,18 @@
       </template>
 
       <view v-if="shownList.length" class="works">
-        <view v-for="p in shownList" :key="p.id" class="work" @tap="onWorkTap(p)">
+        <view
+          v-for="p in shownList"
+          :key="p.id"
+          class="work"
+          :class="{ 'is-select': selectMode, 'is-on': isPicked(p.id) }"
+          @tap="onWorkTap(p)"
+        >
+          <view v-if="selectMode" class="pick">
+            <view class="pick-dot" :class="{ 'is-on': isPicked(p.id) }">
+              <view v-if="isPicked(p.id)" class="pick-tick"></view>
+            </view>
+          </view>
           <view class="thumb">
             <image v-if="p.cover" class="thumb-img" :src="p.cover" mode="aspectFill" />
             <template v-else>
@@ -100,7 +117,7 @@
               <view class="ico ico-trash" style="width: 15px; height: 15px"></view>
             </view>
           </view>
-          <view v-else class="work-more" @tap.stop="openActions(p)">
+          <view v-else-if="!selectMode" class="work-more" @tap.stop="openActions(p)">
             <view class="ico ico-more" style="width: 15px; height: 15px"></view>
           </view>
         </view>
@@ -116,8 +133,20 @@
         <text class="empty-desc">{{ emptyDesc }}</text>
       </view>
 
-      <view class="foot-space"></view>
+      <view class="foot-space" :class="{ 'is-select': selectMode }"></view>
     </scroll-view>
+
+    <!-- 多选操作条 -->
+    <view class="sel-bar" :class="{ 'is-show': selectMode }">
+      <view class="sel-all" @tap="toggleSelectAll">
+        <view class="pick-dot" :class="{ 'is-on': allPicked }">
+          <view v-if="allPicked" class="pick-tick"></view>
+        </view>
+        <text class="sel-all-txt">全选</text>
+      </view>
+      <text class="sel-count">已选 {{ picked.length }} 个</text>
+      <view class="sel-btn" :class="{ 'is-dim': !picked.length }" @tap="trashPicked">移入回收站</view>
+    </view>
 
     <!-- 通用输入面板：重命名 / 服务器地址 -->
     <view class="sheet-mask" :class="{ 'is-show': inputOpen }" @tap="closeInput"></view>
@@ -142,6 +171,8 @@ import {
   listProjects,
   listTrashed,
   trashProject,
+  trashProjects,
+  emptyTrash,
   restoreProject,
   purgeProject,
   renameProject,
@@ -171,6 +202,8 @@ export default {
       cloudOn: false,
       syncing: false,
       isMp: false,
+      selectMode: false,
+      picked: [],
       headerTop: 0,
       inputOpen: false,
       inputMode: 'rename',
@@ -205,6 +238,9 @@ export default {
     },
     headerStyle() {
       return this.isMp ? { paddingTop: this.headerTop + 'px' } : null
+    },
+    allPicked() {
+      return !!this.shownList.length && this.picked.length === this.shownList.length
     }
   },
   created() {
@@ -226,6 +262,70 @@ export default {
     toggleTrash() {
       this.trashMode = !this.trashMode
       this.query = ''
+      this.exitSelect()
+    },
+
+    // ---------- 多选删除 ----------
+    toggleSelect() {
+      if (this.selectMode) this.exitSelect()
+      else this.selectMode = true
+    },
+
+    exitSelect() {
+      this.selectMode = false
+      this.picked = []
+    },
+
+    isPicked(id) {
+      return this.picked.indexOf(id) >= 0
+    },
+
+    togglePick(id) {
+      const i = this.picked.indexOf(id)
+      if (i >= 0) this.picked.splice(i, 1)
+      else this.picked.push(id)
+    },
+
+    toggleSelectAll() {
+      if (this.allPicked) this.picked = []
+      else this.picked = this.shownList.map((p) => p.id)
+    },
+
+    trashPicked() {
+      if (!this.picked.length) {
+        uni.showToast({ title: '先选择作品', icon: 'none', duration: 1200 })
+        return
+      }
+      const count = this.picked.length
+      uni.showModal({
+        title: '移入回收站',
+        content: `已选 ${count} 个作品，移入回收站后可随时恢复，确定继续吗？`,
+        confirmText: '移入',
+        success: (res) => {
+          if (!res.confirm) return
+          trashProjects(this.picked.slice())
+          this.exitSelect()
+          this.refresh()
+          uni.showToast({ title: `已移入 ${count} 个`, icon: 'none', duration: 1200 })
+        }
+      })
+    },
+
+    confirmEmptyTrash() {
+      const count = this.trashList.length
+      if (!count) return
+      uni.showModal({
+        title: '清空回收站',
+        content: `将彻底删除 ${count} 个作品，删除后无法恢复，确定继续吗？`,
+        confirmText: '清空',
+        confirmColor: '#E2552A',
+        success: (res) => {
+          if (!res.confirm) return
+          const removed = emptyTrash()
+          this.refresh()
+          uni.showToast({ title: `已清空 ${removed} 个`, icon: 'none', duration: 1200 })
+        }
+      })
     },
 
     buildHeroDots() {
@@ -274,6 +374,10 @@ export default {
     },
 
     onWorkTap(p) {
+      if (this.selectMode) {
+        this.togglePick(p.id)
+        return
+      }
       if (this.trashMode) return
       uni.navigateTo({ url: '/pages/editor/editor?id=' + p.id })
     },
@@ -684,6 +788,11 @@ export default {
   background-color: var(--accent-soft);
 }
 
+.section-link--danger {
+  color: #e2552a;
+  background-color: rgba(226, 85, 42, 0.1);
+}
+
 .search-box {
   display: flex;
   align-items: center;
@@ -768,6 +877,93 @@ export default {
 
 .work:active {
   background-color: var(--surface-2);
+}
+
+.work.is-on {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  padding-left: 2px;
+}
+
+.pick-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  background-color: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pick-dot.is-on {
+  border-color: var(--accent);
+  background-color: var(--accent);
+}
+
+.pick-tick {
+  width: 9px;
+  height: 5px;
+  margin-top: -2px;
+  border-left: 1.6px solid #ffffff;
+  border-bottom: 1.6px solid #ffffff;
+  transform: rotate(-45deg);
+}
+
+.sel-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 10px);
+  background-color: var(--surface);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -8px 24px rgba(20, 22, 26, 0.1);
+  transform: translateY(110%);
+  transition: transform 0.24s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+
+.sel-bar.is-show {
+  transform: translateY(0);
+}
+
+.sel-all {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sel-all-txt {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.sel-count {
+  flex: 1;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.sel-btn {
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: var(--accent);
+}
+
+.sel-btn.is-dim {
+  opacity: 0.45;
 }
 
 .thumb {
@@ -896,6 +1092,10 @@ export default {
 
 .foot-space {
   height: calc(env(safe-area-inset-bottom, 0px) + 26px);
+}
+
+.foot-space.is-select {
+  height: calc(env(safe-area-inset-bottom, 0px) + 90px);
 }
 
 /* 通用输入面板 */

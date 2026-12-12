@@ -202,6 +202,34 @@ export function purgeProject(id) {
   deleteProject(id)
 }
 
+// 批量移入回收站
+export function trashProjects(ids) {
+  if (!ids || !ids.length) return 0
+  const list = readIndex()
+  const now = Date.now()
+  let count = 0
+  for (let i = 0; i < list.length; i++) {
+    if (ids.indexOf(list[i].id) >= 0 && !list[i].deletedAt) {
+      list[i].deletedAt = now
+      count += 1
+    }
+  }
+  if (count) writeIndex(list)
+  return count
+}
+
+// 一键清空回收站：连同作品数据一起删掉
+export function emptyTrash() {
+  const all = readIndex()
+  const kept = all.filter((item) => !item.deletedAt)
+  const removed = all.length - kept.length
+  for (let i = 0; i < all.length; i++) {
+    if (all[i].deletedAt) store.remove(DATA_PREFIX + all[i].id)
+  }
+  if (removed) writeIndex(kept)
+  return removed
+}
+
 // 把任意坐标范围的拼豆压缩成 size×size 的缩略图色块，用于首页作品预览
 export function buildPreview(cells, size = 8) {
   if (!cells || !cells.length) return []
