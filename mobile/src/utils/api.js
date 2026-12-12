@@ -191,7 +191,8 @@ function request(path, options = {}, retried = false) {
         init: {
           method: (options.method || 'GET').toUpperCase(),
           header: headers(auth),
-          body: options.body === undefined ? undefined : JSON.stringify(options.body),
+          // callContainer 需要传对象，SDK 内部自行序列化
+          body: options.body === undefined ? undefined : options.body,
           timeout: TIMEOUT
         },
         success: (res) => {
