@@ -432,8 +432,8 @@ export default {
 
     // #ifdef MP
     this.isMp = true
-    // 抖音小程序顶部有胶囊按钮，标题栏整体下移避开
-    this.headerTop = statusBar + 46
+    // 小程序使用标准导航栏，页面内容已在导航栏下方
+    this.headerTop = 8
     // #endif
 
     if (typeof window !== 'undefined') {

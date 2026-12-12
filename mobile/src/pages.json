@@ -3,14 +3,18 @@
     {
       "path": "pages/index/index",
       "style": {
+        // #ifndef MP
         "navigationStyle": "custom",
+        // #endif
         "navigationBarTitleText": "随心拼豆"
       }
     },
     {
       "path": "pages/editor/editor",
       "style": {
+        // #ifndef MP
         "navigationStyle": "custom",
+        // #endif
         "navigationBarTitleText": "创作",
         "disableScroll": true,
         "app-plus": {

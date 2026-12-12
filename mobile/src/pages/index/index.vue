@@ -1,6 +1,7 @@
 <template>
   <view class="page">
     <view class="head" :style="headerStyle">
+      <!-- #ifndef MP -->
       <view class="brand">
         <view class="logo">
           <view class="logo-dot" style="background: #ff6a3d"></view>
@@ -13,6 +14,7 @@
           <text class="brand-desc">一颗一颗，拼出想要的样子</text>
         </view>
       </view>
+      <!-- #endif -->
       <view class="head-pill" :class="{ 'is-on': cloudOn }" @tap="openCloudMenu">
         <view class="ico ico-cloud head-pill-ico"></view>
         <text class="head-pill-txt">{{ cloudOn ? '已连云' : '云同步' }}</text>
@@ -208,11 +210,7 @@ export default {
   created() {
     // #ifdef MP
     this.isMp = true
-    try {
-      this.headerTop = (uni.getSystemInfoSync().statusBarHeight || 0) + 18
-    } catch (e) {
-      this.headerTop = 18
-    }
+    this.headerTop = 8
     // #endif
   },
   onShow() {
