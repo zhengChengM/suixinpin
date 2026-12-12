@@ -405,20 +405,53 @@ export function paintSceneDom(scene) {
 
 // ---------- App：uni canvas ----------
 
-export function paintSceneUni(ctx, scene, useGradient = true) {
+function parseHexColor(hex) {
+  let h = String(hex || '#FFFFFF').replace('#', '')
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]
+  const n = parseInt(h.slice(0, 6), 16) || 0
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }
+}
+
+function toHexColor(rgb) {
+  const p = (v) => {
+    const n = Math.max(0, Math.min(255, Math.round(v)))
+    return n.toString(16).padStart(2, '0')
+  }
+  return '#' + p(rgb.r) + p(rgb.g) + p(rgb.b)
+}
+
+// 抖音 CanvasContext 对 rgba() 支持不稳定，半透明色按背景混合成不透明色
+function solidColor(color, bg) {
+  if (!color || String(color).indexOf('rgb') !== 0) return color
+  const m = /^rgba?\(([^)]+)\)$/i.exec(color)
+  if (!m) return color
+  const parts = m[1].split(',').map((v) => parseFloat(v))
+  const a = parts.length > 3 ? parts[3] : 1
+  const base = parseHexColor(bg)
+  return toHexColor({
+    r: parts[0] * a + base.r * (1 - a),
+    g: parts[1] * a + base.g * (1 - a),
+    b: parts[2] * a + base.b * (1 - a)
+  })
+}
+
+export function paintSceneUni(ctx, scene, useGradient = true, flatten = false) {
+  let bg = '#FFFFFF'
+  const col = (c) => (flatten ? solidColor(c, bg) : c)
   for (let i = 0; i < scene.ops.length; i++) {
     const op = scene.ops[i]
     switch (op.t) {
       case 'fill':
-        ctx.setFillStyle(op.c)
+        bg = op.c
+        ctx.setFillStyle(col(op.c))
         ctx.fillRect(0, 0, scene.width, scene.height)
         break
       case 'rect':
-        ctx.setFillStyle(op.c)
+        ctx.setFillStyle(col(op.c))
         ctx.fillRect(op.x, op.y, op.w, op.h)
         break
       case 'strokeRect':
-        ctx.setStrokeStyle(op.c)
+        ctx.setStrokeStyle(col(op.c))
         ctx.setLineWidth(op.lw || 1)
         ctx.strokeRect(op.x, op.y, op.w, op.h)
         break
@@ -426,31 +459,32 @@ export function paintSceneUni(ctx, scene, useGradient = true) {
         ctx.beginPath()
         ctx.moveTo(op.x1, op.y1)
         ctx.lineTo(op.x2, op.y2)
-        ctx.setStrokeStyle(op.c)
+        ctx.setStrokeStyle(col(op.c))
         ctx.setLineWidth(op.lw || 1)
         ctx.stroke()
         break
       case 'dot':
         ctx.beginPath()
         ctx.arc(op.x, op.y, op.r, 0, Math.PI * 2)
-        ctx.setFillStyle(op.c)
+        ctx.setFillStyle(col(op.c))
         ctx.fill()
         break
       case 'circle':
         ctx.beginPath()
         ctx.arc(op.x, op.y, op.r, 0, Math.PI * 2)
         if (op.c) {
-          ctx.setFillStyle(op.c)
+          ctx.setFillStyle(col(op.c))
           ctx.fill()
         }
         if (op.stroke) {
-          ctx.setStrokeStyle(op.stroke)
+          ctx.setStrokeStyle(col(op.stroke))
           ctx.setLineWidth(op.lw || 1)
           ctx.stroke()
         }
         break
       case 'gradCircle': {
-        // 抖音小程序的 CanvasContext 没有 createCircularGradient，缺失时用高光实色替代
+        // 抖音 CanvasContext 没有圆形渐变，且半透明高光不可靠，直接跳过
+        if (flatten) break
         if (!useGradient || typeof ctx.createCircularGradient !== 'function') {
           ctx.beginPath()
           ctx.arc(op.x, op.y, op.r, 0, Math.PI * 2)
@@ -467,14 +501,15 @@ export function paintSceneUni(ctx, scene, useGradient = true) {
         break
       }
       case 'shadow':
-        if (typeof ctx.setShadow !== 'function') break
+        // 半透明阴影在小程序上会变成实心黑块，直接跳过
+        if (flatten || typeof ctx.setShadow !== 'function') break
         if (op.on) ctx.setShadow(0, op.oy, op.blur, op.c)
         else ctx.setShadow(0, 0, 0, 'rgba(0, 0, 0, 0)')
         break
       case 'text':
         ctx.setTextAlign(op.align || 'left')
         ctx.setTextBaseline('middle')
-        ctx.setFillStyle(op.color)
+        ctx.setFillStyle(col(op.color))
         ctx.setFontSize(op.size)
         ctx.fillText(op.text, op.x, op.y)
         // App 端 canvas 不支持字重，用轻微错位描两次模拟加粗
@@ -523,8 +558,8 @@ function renderToCanvasV1(scene, canvasId, component) {
       )
     }
     const ctx = api.createCanvasContext(canvasId, component)
-    // 小程序 CanvasContext 不支持圆形渐变，统一用实色高光
-    paintSceneUni(ctx, scene, false)
+    // 小程序 CanvasContext 不支持圆形渐变与 rgba 半透明，统一转实色绘制
+    paintSceneUni(ctx, scene, false, true)
     // 必须在 draw 回调里导出；部分机型回调不触发，用定时器兜底
     ctx.draw(false, () => setTimeout(snap, 80))
     drawTimer = setTimeout(snap, 1500)
