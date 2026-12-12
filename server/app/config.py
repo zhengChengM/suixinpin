@@ -39,3 +39,6 @@ UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR") or (DATA_DIR / "uploads"))
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 CORS_ORIGINS = [item.strip() for item in os.getenv("CORS_ORIGINS", "*").split(",") if item.strip()]
+
+# 留空表示不校验；配置后客户端需在 X-API-Key 头中携带相同值
+API_KEY = (os.getenv("API_KEY") or "").strip()

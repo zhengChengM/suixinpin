@@ -1,6 +1,7 @@
 // 后端接口封装：统一用 uni.request / uni.uploadFile，H5、App、抖音小程序通用
 const BASE_KEY = 'pd:apiBase'
 const CLOUD_KEY = 'pd:cloud'
+const API_KEY_KEY = 'pd:apiKey'
 const DEFAULT_BASE = 'http://127.0.0.1:8000'
 const TIMEOUT = 8000
 
@@ -30,6 +31,30 @@ export function isCloudOn() {
   }
 }
 
+// 服务端配置了 API_KEY 时，客户端需携带同样的值
+export function getApiKey() {
+  try {
+    return uni.getStorageSync(API_KEY_KEY) || ''
+  } catch (e) {
+    return ''
+  }
+}
+
+export function setApiKey(key) {
+  const value = String(key || '').trim()
+  try {
+    if (value) uni.setStorageSync(API_KEY_KEY, value)
+    else uni.removeStorageSync(API_KEY_KEY)
+  } catch (e) {
+    // ignore
+  }
+}
+
+function authHeader() {
+  const key = getApiKey()
+  return key ? { 'X-API-Key': key } : {}
+}
+
 export function setCloudOn(on) {
   try {
     uni.setStorageSync(CLOUD_KEY, on ? 1 : 0)
@@ -43,7 +68,7 @@ function request(path, options = {}) {
     uni.request({
       url: getApiBase() + path,
       method: (options.method || 'GET').toUpperCase(),
-      header: { 'Content-Type': 'application/json' },
+      header: { 'Content-Type': 'application/json', ...authHeader() },
       data: options.body === undefined ? undefined : options.body,
       timeout: TIMEOUT,
       success: (res) => {
@@ -89,6 +114,7 @@ export function uploadImage(filePath) {
       url: getApiBase() + '/api/uploads',
       filePath: filePath,
       name: 'file',
+      header: authHeader(),
       success: (res) => {
         try {
           const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data

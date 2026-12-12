@@ -1,10 +1,11 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import CORS_ORIGINS, UPLOAD_DIR
+from .config import API_KEY, CORS_ORIGINS, UPLOAD_DIR
 from .db import Base, engine
 from .routers import projects, uploads
 
@@ -17,6 +18,22 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="随心拼豆 API", version="0.1.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def api_key_guard(request: Request, call_next):
+    # 未配置 API_KEY 时不校验；健康检查与预检请求放行
+    path = request.url.path
+    if (
+        API_KEY
+        and request.method != "OPTIONS"
+        and path.startswith("/api/")
+        and path != "/api/health"
+        and request.headers.get("x-api-key") != API_KEY
+    ):
+        return JSONResponse({"detail": "unauthorized"}, status_code=401)
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,

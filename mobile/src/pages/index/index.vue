@@ -147,7 +147,7 @@ import {
   setProjectCover,
   formatTime
 } from '@/utils/projects'
-import { isCloudOn, setCloudOn, getApiBase, setApiBase } from '@/utils/api'
+import { isCloudOn, setCloudOn, getApiBase, setApiBase, getApiKey, setApiKey } from '@/utils/api'
 import { pullProjects } from '@/utils/cloud'
 
 const SORTS = [
@@ -308,6 +308,12 @@ export default {
 
     confirmInput() {
       const value = String(this.inputValue || '').trim()
+      if (this.inputMode === 'key') {
+        setApiKey(value)
+        this.inputOpen = false
+        uni.showToast({ title: value ? '密钥已保存' : '已清除密钥', icon: 'none', duration: 1200 })
+        return
+      }
       if (!value) {
         uni.showToast({ title: '内容不能为空', icon: 'none', duration: 1200 })
         return
@@ -376,8 +382,8 @@ export default {
     // ---------- 云同步 ----------
     openCloudMenu() {
       const items = this.cloudOn
-        ? ['从云端拉取作品', '关闭云同步', '服务器地址']
-        : ['开启云同步', '从云端拉取作品', '服务器地址']
+        ? ['从云端拉取作品', '关闭云同步', '服务器地址', '访问密钥']
+        : ['开启云同步', '从云端拉取作品', '服务器地址', '访问密钥']
       uni.showActionSheet({
         itemList: items,
         success: (res) => {
@@ -392,6 +398,8 @@ export default {
             uni.showToast({ title: '已关闭云同步', icon: 'none', duration: 1200 })
           } else if (label === '从云端拉取作品') {
             this.syncFromCloud()
+          } else if (label === '访问密钥') {
+            this.editApiKey()
           } else {
             this.editApiBase()
           }
@@ -411,7 +419,7 @@ export default {
       uni.hideLoading()
       this.syncing = false
       if (!res.ok) {
-        uni.showToast({ title: '连不上服务器，请检查地址', icon: 'none', duration: 1800 })
+        uni.showToast({ title: '同步失败，检查地址或访问密钥', icon: 'none', duration: 1800 })
         return
       }
       this.refresh()
@@ -423,6 +431,14 @@ export default {
       this.inputTitle = '服务器地址'
       this.inputValue = getApiBase()
       this.inputPlaceholder = 'http://127.0.0.1:8000'
+      this.inputOpen = true
+    },
+
+    editApiKey() {
+      this.inputMode = 'key'
+      this.inputTitle = '访问密钥'
+      this.inputValue = getApiKey()
+      this.inputPlaceholder = '留空表示不校验'
       this.inputOpen = true
     }
   }
