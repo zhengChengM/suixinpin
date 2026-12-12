@@ -14,11 +14,10 @@
       @hint="onHint"
     />
 
-    <!-- App / 小程序端导出用的离屏画布 -->
+    <!-- App / 小程序端导出用的离屏画布（用 Canvas V1：抖音 Canvas V2 无法导出图片） -->
     <canvas
       v-if="isUniExport"
       id="pdExportCanvas"
-      type="2d"
       canvas-id="pdExportCanvas"
       class="export-cv"
       :style="exportCanvasStyle"
@@ -389,10 +388,8 @@ export default {
     },
     exportCanvasStyle() {
       const base = 'width:' + this.exportW + 'px;height:' + this.exportH + 'px;'
-      // 小程序 canvas 是原生组件，必须留在屏幕内才能截图，用极低透明度隐藏
-      return this.isMp
-        ? base + 'position:fixed;left:0;top:0;opacity:0.01;pointer-events:none;'
-        : base
+      // 小程序 Canvas V1 是原生组件，移出屏幕外绘制，避免遮挡界面
+      return this.isMp ? base + 'position:fixed;left:-9999px;top:0;' : base
     },
     mirrorKey() {
       if (this.mirrorX && this.mirrorY) return 'both'

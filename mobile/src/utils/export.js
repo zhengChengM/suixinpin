@@ -485,92 +485,53 @@ export function paintSceneUni(ctx, scene, useGradient = true) {
   }
 }
 
-// 2D 画布用属性赋值，补齐旧版 setXxx 写法，绘制逻辑与 App 端共用
-function decorateCanvas2D(ctx) {
-  if (!ctx) return ctx
-  ctx.setFillStyle = (value) => {
-    ctx.fillStyle = value
-  }
-  ctx.setStrokeStyle = (value) => {
-    ctx.strokeStyle = value
-  }
-  ctx.setLineWidth = (value) => {
-    ctx.lineWidth = value
-  }
-  ctx.setFontSize = (value) => {
-    ctx.font = value + 'px sans-serif'
-  }
-  ctx.setTextAlign = (value) => {
-    ctx.textAlign = value
-  }
-  ctx.setTextBaseline = (value) => {
-    ctx.textBaseline = value
-  }
-  ctx.setShadow = (x, y, blur, color) => {
-    ctx.shadowOffsetX = x
-    ctx.shadowOffsetY = y
-    ctx.shadowBlur = blur
-    ctx.shadowColor = color
-  }
-  return ctx
-}
-
-// 小程序：canvas 必须用 type="2d"，通过节点导出图片
-function renderToCanvas2D(scene, canvasId, component) {
+// 小程序：抖音的 Canvas V2（type="2d"）无法触发 tt.canvasToTempFilePath，
+// 这里统一走 Canvas V1（canvas-id + createCanvasContext + draw 回调）导出
+function renderToCanvasV1(scene, canvasId, component) {
   return new Promise((resolve, reject) => {
+    const api = typeof tt !== 'undefined' ? tt : uni
     let settled = false
+    let snapped = false
+    let drawTimer = null
     const finish = (fn, value) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
+      clearTimeout(drawTimer)
       fn(value)
     }
-    // 模拟器或部分机型可能不回调，超时给出明确提示而不是一直转圈
-    const timer = setTimeout(() => finish(reject, new Error('导出超时，请重试')), 10000)
-    // 用平台原生查询，uni 包装层不保证支持 node 字段
-    const query = typeof tt !== 'undefined' ? tt.createSelectorQuery() : uni.createSelectorQuery()
-    query
-      .select('#' + canvasId)
-      .fields({ node: true, size: true })
-      .exec((res) => {
-        const item = res && res[0]
-        const node = item && item.node
-        if (!node) {
-          finish(reject, new Error('导出画布未就绪'))
-          return
-        }
-        node.width = scene.width
-        node.height = scene.height
-        const ctx = decorateCanvas2D(node.getContext('2d'))
-        paintSceneUni(ctx, scene, false)
-        const snapshot = (retry) => {
-          const options = {
-            canvas: node,
-            x: 0,
-            y: 0,
-            width: scene.width,
-            height: scene.height,
-            destWidth: scene.width,
-            destHeight: scene.height,
-            success: (r) => finish(resolve, r.tempFilePath),
-            fail: (err) => {
-              // 真机上首帧偶发未就绪，重试一次
-              if (retry) return setTimeout(() => snapshot(false), 240)
-              finish(reject, err)
-            }
-          }
-          if (typeof tt !== 'undefined' && tt.canvasToTempFilePath) tt.canvasToTempFilePath(options)
-          else uni.canvasToTempFilePath(options)
-        }
-        // 等一帧让绘制结果真正落到画布上再截图
-        setTimeout(() => snapshot(true), 80)
-      })
+    const timer = setTimeout(() => finish(reject, new Error('导出超时，请重试')), 15000)
+    const snap = () => {
+      if (snapped || settled) return
+      snapped = true
+      clearTimeout(drawTimer)
+      api.canvasToTempFilePath(
+        {
+          canvasId,
+          x: 0,
+          y: 0,
+          width: scene.width,
+          height: scene.height,
+          destWidth: scene.width,
+          destHeight: scene.height,
+          fileType: 'png',
+          success: (res) => finish(resolve, res.tempFilePath),
+          fail: (err) => finish(reject, err)
+        },
+        component
+      )
+    }
+    const ctx = api.createCanvasContext(canvasId, component)
+    paintSceneUni(ctx, scene)
+    // 必须在 draw 回调里导出；部分机型回调不触发，用定时器兜底
+    ctx.draw(false, () => setTimeout(snap, 80))
+    drawTimer = setTimeout(snap, 1500)
   })
 }
 
 export function renderToUniCanvas(scene, canvasId, component) {
   // #ifdef MP
-  return renderToCanvas2D(scene, canvasId, component)
+  return renderToCanvasV1(scene, canvasId, component)
   // #endif
   // #ifndef MP
   return new Promise((resolve, reject) => {
