@@ -11,6 +11,19 @@ DEFAULT_BASE = 'https://1mn1qxr07qk9f-env-3WhOdhTDS2.service.douyincloud.run'
 // #endif
 const TIMEOUT = 8000
 
+// #ifdef MP
+// 抖音云容器客户端：callContainer 不受服务器域名白名单限制
+const CLOUD_ENV = 'env-3WhOdhTDS2'
+const CLOUD_SERVICE = '1mn1qxr07qk9f'
+let cloudClient = null
+function getCloud() {
+  if (!cloudClient && typeof tt !== 'undefined' && typeof tt.createCloud === 'function') {
+    cloudClient = tt.createCloud({ envID: CLOUD_ENV, serviceID: CLOUD_SERVICE })
+  }
+  return cloudClient
+}
+// #endif
+
 export function getApiBase() {
   try {
     return uni.getStorageSync(BASE_KEY) || DEFAULT_BASE
@@ -153,28 +166,57 @@ export async function ensureToken() {
 function request(path, options = {}, retried = false) {
   const auth = options.auth !== false
   return new Promise((resolve, reject) => {
+    const onResponse = (statusCode, data) => {
+      if (statusCode === 401 && auth && !retried) {
+        // token 过期：重新登录后重试一次
+        clearToken()
+        ensureToken()
+          .then(() => request(path, options, true))
+          .then(resolve)
+          .catch(reject)
+        return
+      }
+      if (statusCode < 200 || statusCode >= 300) {
+        reject(new Error('HTTP ' + statusCode))
+        return
+      }
+      resolve(statusCode === 204 ? null : data)
+    }
+    // #ifdef MP
+    // 抖音云容器调用：不受服务器域名白名单限制，真机可直接访问
+    const cloud = getCloud()
+    if (cloud && typeof cloud.callContainer === 'function') {
+      cloud.callContainer({
+        path,
+        init: {
+          method: (options.method || 'GET').toUpperCase(),
+          header: headers(auth),
+          body: options.body === undefined ? undefined : JSON.stringify(options.body),
+          timeout: TIMEOUT
+        },
+        success: (res) => {
+          let data = res && res.data
+          if (typeof data === 'string') {
+            try {
+              data = JSON.parse(data)
+            } catch (e) {
+              // 非 JSON 响应保持原样
+            }
+          }
+          onResponse(res && res.statusCode, data)
+        },
+        fail: (err) => reject(new Error((err && err.errMsg) || '网络异常'))
+      })
+      return
+    }
+    // #endif
     uni.request({
       url: getApiBase() + path,
       method: (options.method || 'GET').toUpperCase(),
       header: headers(auth),
       data: options.body === undefined ? undefined : options.body,
       timeout: TIMEOUT,
-      success: (res) => {
-        if (res.statusCode === 401 && auth && !retried) {
-          // token 过期：重新登录后重试一次
-          clearToken()
-          ensureToken()
-            .then(() => request(path, options, true))
-            .then(resolve)
-            .catch(reject)
-          return
-        }
-        if (res.statusCode < 200 || res.statusCode >= 300) {
-          reject(new Error('HTTP ' + res.statusCode))
-          return
-        }
-        resolve(res.statusCode === 204 ? null : res.data)
-      },
+      success: (res) => onResponse(res.statusCode, res.data),
       fail: (err) => reject(new Error((err && err.errMsg) || '网络异常'))
     })
   })
