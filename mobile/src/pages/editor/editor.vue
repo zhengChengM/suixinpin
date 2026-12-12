@@ -458,7 +458,11 @@ export default {
     const id = options && options.id
     if (!id) return
     const project = getProject(id)
-    if (!project) return
+    if (!project) {
+      // 读取失败时仍保留作品 id，配合保存保护，避免误建新作品或清空数据
+      this.projectId = id
+      return
+    }
     this.projectId = project.id
     this.title = project.title || '未命名作品'
     if (/^https?:/i.test(project.referenceImage || '')) this.refImage = project.referenceImage
@@ -942,6 +946,14 @@ export default {
       if (!this.cellsMap.size && !this.projectId) {
         this.saveText = '已保存'
         return
+      }
+      // 保护已有作品：本次没有任何点位时不覆盖旧数据（避免读取失败后把作品清空）
+      if (this.projectId && !this.cellsMap.size) {
+        const prev = getProject(this.projectId)
+        if (prev && Array.isArray(prev.cells) && prev.cells.length) {
+          this.saveText = '已保存'
+          return
+        }
       }
       if (!this.projectId) {
         const meta = createProject(this.title)

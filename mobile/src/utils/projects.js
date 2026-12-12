@@ -5,7 +5,19 @@ const SEED_FLAG = 'pd:seeded'
 const store = {
   get(key) {
     try {
-      return uni.getStorageSync(key)
+      const raw = uni.getStorageSync(key)
+      // 部分端（抖音小程序）取回的是字符串，这里统一还原成对象
+      if (raw && typeof raw === 'string') {
+        const text = raw.trim()
+        if (text[0] === '{' || text[0] === '[') {
+          try {
+            return JSON.parse(text)
+          } catch (e) {
+            return raw
+          }
+        }
+      }
+      return raw
     } catch (e) {
       return ''
     }
