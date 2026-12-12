@@ -119,6 +119,8 @@ export default {
       }
       if (this.cfg) this.applyCfg(this.cfg)
       if (this.patch) this.applyPatch(this.patch)
+      // 尺寸就绪后无条件重绘一次：此前可能因 ctx 未就绪丢掉了 patch 的绘制请求
+      this._dirty = true
       this.requestDraw()
       if (!this._ready) {
         this._ready = true
@@ -274,7 +276,10 @@ export default {
 
     // ---------- 渲染 ----------
     requestDraw() {
-      if (!this.ctx || !this.w) return
+      if (!this.ctx || !this.w) {
+        this._dirty = true
+        return
+      }
       if (this._drawing) {
         this._dirty = true
         return

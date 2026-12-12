@@ -309,9 +309,21 @@ import {
   saveToAlbum
 } from '@/utils/export'
 
+// 小程序端页面实例在不同生命周期/事件回调之间不是同一个对象，实例上的非响应式属性会被重建。
+// 点位、撤销栈这类数据放到模块级，按作品 id 复用，避免「进入作品后数据变空」。
+const PAGE_STATE = new Map()
+
+function stateOf(key) {
+  let state = PAGE_STATE.get(key)
+  if (!state) {
+    state = { cells: new Map(), undo: [], redo: [] }
+    PAGE_STATE.set(key, state)
+  }
+  return state
+}
+
 const TOOLS = [
-  { key: 'brush', label: '画笔' },
-  { key: 'fill', label: '填充' },
+  { key: 'brush', label: '画笔' },  { key: 'fill', label: '填充' },
   { key: 'eraser', label: '橡皮' },
   { key: 'picker', label: '吸管' },
   { key: 'grab', label: '拖豆' },
@@ -381,7 +393,7 @@ export default {
       exporting: false,
       isApp: typeof plus !== 'undefined',
       isMp: false,
-      buildTag: '20261212-16',
+      buildTag: '20261212-17',
       headerTop: 0,
       exportW: 0,
       exportH: 0,
@@ -426,9 +438,7 @@ export default {
     }
   },
   created() {
-    this.cellsMap = new Map()
-    this.undoStack = []
-    this.redoStack = []
+    this.bindState()
     this._saveTimer = null
     this.theme = detectTheme()
     let statusBar = 0
@@ -455,23 +465,14 @@ export default {
     }
   },
   onLoad(options) {
-    const id = options && options.id
-    if (!id) return
-    const project = getProject(id)
-    if (!project) {
-      // 读取失败时仍保留作品 id，配合保存保护，避免误建新作品或清空数据
-      this.projectId = id
-      return
+    this.openProject((options && options.id) || this.routeId())
+  },
+  onShow() {
+    // 小程序端 onLoad 可能拿不到 query，这里按路由参数再取一次
+    if (!this.projectId) {
+      const id = this.routeId()
+      if (id) this.openProject(id)
     }
-    this.projectId = project.id
-    this.title = project.title || '未命名作品'
-    if (/^https?:/i.test(project.referenceImage || '')) this.refImage = project.referenceImage
-    const cells = project.cells || []
-    for (let i = 0; i < cells.length; i++) {
-      const item = cells[i]
-      this.cellsMap.set(item[0] + ',' + item[1], item[2])
-    }
-    this.beadCount = this.cellsMap.size
   },
   onReady() {
     // 首屏渲染后补一次同步，确保打开已有作品时点位能回显
@@ -541,6 +542,7 @@ export default {
     },
 
     onStroke(raw) {
+      this.bindState()
       const payload = this.payloadOf(raw)
       const items = payload && payload.items
       if (!items || !items.length) return
@@ -583,6 +585,54 @@ export default {
     },
 
     // ---------- 向画布下发配置与数据 ----------
+    routeId() {
+      try {
+        const pages = getCurrentPages()
+        const cur = pages[pages.length - 1]
+        const opt = (cur && (cur.options || (cur.$page && cur.$page.options))) || {}
+        return opt.id || ''
+      } catch (e) {
+        return ''
+      }
+    },
+
+    // 每次都从模块级状态取回点位/撤销栈
+    bindState() {
+      const state = stateOf(this.projectId || 'draft')
+      this.cellsMap = state.cells
+      this.undoStack = state.undo
+      this.redoStack = state.redo
+      return state
+    },
+
+    // 打开已有作品：载入点位并同步到画布
+    openProject(id) {
+      if (!id || this.projectId) return
+      // 先记下 id：即使读取失败也不会被当成新作品
+      this.projectId = id
+      this.bindState()
+      const project = getProject(id)
+      if (!project) return
+      try {
+        this.title = project.title || '未命名作品'
+        if (/^https?:/i.test(project.referenceImage || '')) this.refImage = project.referenceImage
+        const cells = project.cells || []
+        this.cellsMap.clear()
+        for (let i = 0; i < cells.length; i++) {
+          const item = cells[i]
+          this.cellsMap.set(item[0] + ',' + item[1], item[2])
+        }
+        this.beadCount = this.cellsMap.size
+      } catch (e) {
+        this.saveText = 'ERR ' + String((e && e.message) || e).slice(0, 30)
+      }
+      this.syncAll()
+      this.$nextTick(() => {
+        this.callCanvas('applyCfg', this.cfg)
+        this.callCanvas('applyPatch', this.patch)
+      })
+    },
+
     callCanvas(method, arg) {
       const canvas = this.$refs.canvas
       if (canvas && typeof canvas[method] === 'function') {
@@ -593,6 +643,7 @@ export default {
     },
 
     syncAll() {
+      this.bindState()
       this.pushCfg()
       this.pushScene()
     },
@@ -626,11 +677,18 @@ export default {
     },
 
     pushScene() {
+      this.bindState()
       const ops = []
-      this.cellsMap.forEach((color, key) => {
+      const entries =
+        this.cellsMap && typeof this.cellsMap.entries === 'function'
+          ? Array.from(this.cellsMap.entries())
+          : []
+      for (let i = 0; i < entries.length; i++) {
+        const key = String(entries[i][0])
+        const color = entries[i][1]
         const idx = key.indexOf(',')
         ops.push([Number(key.slice(0, idx)), Number(key.slice(idx + 1)), color])
-      })
+      }
       this.patchV += 1
       this.pushPatch({ v: this.patchV, reset: true, ops })
     },
@@ -758,6 +816,7 @@ export default {
 
     // ---------- 导出 ----------
     openExport() {
+      this.bindState()
       if (!this.cellsMap.size) {
         uni.showToast({ title: '先画几颗豆子吧', icon: 'none', duration: 1200 })
         return
@@ -770,6 +829,7 @@ export default {
     },
 
     async runExport(kind) {
+      this.bindState()
       if (this.exporting) return
       this.exporting = true
       uni.showLoading({ title: '生成中…', mask: true })
@@ -894,6 +954,7 @@ export default {
     },
 
     undo() {
+      this.bindState()
       const items = this.undoStack.pop()
       if (!items) return
       const ops = []
@@ -910,6 +971,7 @@ export default {
     },
 
     redo() {
+      this.bindState()
       const items = this.redoStack.pop()
       if (!items) return
       const ops = []
@@ -943,6 +1005,7 @@ export default {
     },
 
     saveNow() {
+      const state = this.bindState()
       if (!this.cellsMap.size && !this.projectId) {
         this.saveText = '已保存'
         return
@@ -958,6 +1021,9 @@ export default {
       if (!this.projectId) {
         const meta = createProject(this.title)
         this.projectId = meta.id
+        // 新建作品后把当前草稿状态挂到作品 id 上，避免后续读取时变成空数据
+        PAGE_STATE.set(meta.id, state)
+        this.bindState()
       }
       const cells = []
       this.cellsMap.forEach((color, key) => {
