@@ -450,11 +450,11 @@ export function paintSceneUni(ctx, scene, useGradient = true) {
         }
         break
       case 'gradCircle': {
-        if (!useGradient) {
-          // 小程序 2D 画布设置渐变填充会触发底层兼容问题，这里用实色替代
+        // 抖音小程序的 CanvasContext 没有 createCircularGradient，缺失时用高光实色替代
+        if (!useGradient || typeof ctx.createCircularGradient !== 'function') {
           ctx.beginPath()
           ctx.arc(op.x, op.y, op.r, 0, Math.PI * 2)
-          ctx.setFillStyle(op.stops[op.stops.length - 1][1])
+          ctx.setFillStyle(op.stops[0][1])
           ctx.fill()
           break
         }
@@ -467,6 +467,7 @@ export function paintSceneUni(ctx, scene, useGradient = true) {
         break
       }
       case 'shadow':
+        if (typeof ctx.setShadow !== 'function') break
         if (op.on) ctx.setShadow(0, op.oy, op.blur, op.c)
         else ctx.setShadow(0, 0, 0, 'rgba(0, 0, 0, 0)')
         break
@@ -522,7 +523,8 @@ function renderToCanvasV1(scene, canvasId, component) {
       )
     }
     const ctx = api.createCanvasContext(canvasId, component)
-    paintSceneUni(ctx, scene)
+    // 小程序 CanvasContext 不支持圆形渐变，统一用实色高光
+    paintSceneUni(ctx, scene, false)
     // 必须在 draw 回调里导出；部分机型回调不触发，用定时器兜底
     ctx.draw(false, () => setTimeout(snap, 80))
     drawTimer = setTimeout(snap, 1500)
