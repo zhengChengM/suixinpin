@@ -46,7 +46,12 @@
         <text class="section-title">{{ trashMode ? '回收站' : '最近作品' }}</text>
         <view class="section-right">
           <text class="section-count">{{ shownList.length }} 个</text>
-          <view v-if="trashMode && trashList.length" class="section-link section-link--danger" @tap="confirmEmptyTrash">
+          <view
+            v-if="trashMode"
+            class="section-link section-link--danger"
+            :class="{ 'is-dim': !trashList.length }"
+            @tap="confirmEmptyTrash"
+          >
             清空
           </view>
           <view v-if="!trashMode && list.length" class="section-link" @tap="toggleSelect">
@@ -131,6 +136,11 @@
         </view>
         <text class="empty-title">{{ emptyTitle }}</text>
         <text class="empty-desc">{{ emptyDesc }}</text>
+      </view>
+
+      <view v-if="trashMode && shownList.length" class="trash-clear" @tap="confirmEmptyTrash">
+        <view class="ico ico-trash" style="width: 14px; height: 14px"></view>
+        <text class="trash-clear-txt">一键清空回收站（{{ trashList.length }}）</text>
       </view>
 
       <view class="foot-space" :class="{ 'is-select': selectMode }"></view>
@@ -313,7 +323,10 @@ export default {
 
     confirmEmptyTrash() {
       const count = this.trashList.length
-      if (!count) return
+      if (!count) {
+        uni.showToast({ title: '回收站已经是空的', icon: 'none', duration: 1200 })
+        return
+      }
       uni.showModal({
         title: '清空回收站',
         content: `将彻底删除 ${count} 个作品，删除后无法恢复，确定继续吗？`,
@@ -795,6 +808,33 @@ export default {
 .section-link--danger {
   color: #e2552a;
   background-color: rgba(226, 85, 42, 0.1);
+}
+
+.section-link.is-dim {
+  opacity: 0.45;
+}
+
+.trash-clear {
+  margin: 12px 16px 0;
+  padding: 12px 0;
+  border-radius: 14px;
+  border: 1px solid rgba(226, 85, 42, 0.28);
+  background-color: rgba(226, 85, 42, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #e2552a;
+}
+
+.trash-clear:active {
+  background-color: rgba(226, 85, 42, 0.14);
+}
+
+.trash-clear-txt {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e2552a;
 }
 
 .search-box {
