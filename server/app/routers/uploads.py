@@ -1,9 +1,11 @@
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from ..config import UPLOAD_DIR
+from ..models import User
+from ..security import current_user
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
 
@@ -12,7 +14,7 @@ MAX_SIZE = 10 * 1024 * 1024
 
 
 @router.post("")
-async def upload_image(file: UploadFile = File(...)):
+async def upload_image(file: UploadFile = File(...), user: User = Depends(current_user)):
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_SUFFIX:
         raise HTTPException(status_code=400, detail="仅支持 png/jpg/webp/gif 图片")

@@ -147,7 +147,7 @@ import {
   setProjectCover,
   formatTime
 } from '@/utils/projects'
-import { isCloudOn, setCloudOn, getApiBase, setApiBase, getApiKey, setApiKey } from '@/utils/api'
+import { isCloudOn, setCloudOn, getApiBase, setApiBase, getApiKey, setApiKey, ensureToken, clearToken } from '@/utils/api'
 import { pullProjects } from '@/utils/cloud'
 
 const SORTS = [
@@ -323,6 +323,8 @@ export default {
         this.refresh()
       } else {
         setApiBase(value)
+        // 服务端变了，旧 token 不再有效
+        clearToken()
         uni.showToast({ title: '地址已保存', icon: 'none', duration: 1200 })
       }
       this.inputOpen = false
@@ -391,7 +393,9 @@ export default {
           if (label === '开启云同步') {
             setCloudOn(true)
             this.cloudOn = true
-            uni.showToast({ title: '已开启，作品会自动备份', icon: 'none', duration: 1500 })
+            ensureToken()
+              .then(() => uni.showToast({ title: '已开启，作品会自动备份', icon: 'none', duration: 1500 }))
+              .catch(() => uni.showToast({ title: '已开启，但登录失败，请检查地址与密钥', icon: 'none', duration: 2200 }))
           } else if (label === '关闭云同步') {
             setCloudOn(false)
             this.cloudOn = false

@@ -42,3 +42,11 @@ CORS_ORIGINS = [item.strip() for item in os.getenv("CORS_ORIGINS", "*").split(",
 
 # 留空表示不校验；配置后客户端需在 X-API-Key 头中携带相同值
 API_KEY = (os.getenv("API_KEY") or "").strip()
+
+# 抖音小程序登录：AppID 与 AppSecret（开放平台-开发设置）
+DOUYIN_APPID = (os.getenv("DOUYIN_APPID") or "ttad2bdb96335aba4301").strip()
+DOUYIN_APP_SECRET = (os.getenv("DOUYIN_APP_SECRET") or "").strip()
+
+# 登录 token 签名密钥与有效期
+TOKEN_SECRET = (os.getenv("TOKEN_SECRET") or API_KEY or "dev-token-secret-change-me").strip()
+TOKEN_TTL_DAYS = int(os.getenv("TOKEN_TTL_DAYS", "30"))

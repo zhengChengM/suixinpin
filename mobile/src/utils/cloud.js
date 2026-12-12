@@ -1,5 +1,5 @@
 // 云同步：把本地作品推到后端，或从后端拉回本地
-import { isCloudOn, listRemote, getRemote, createRemote, updateRemote, uploadImage } from './api'
+import { isCloudOn, ensureToken, listRemote, getRemote, createRemote, updateRemote, uploadImage } from './api'
 import {
   getProject,
   getProjectMeta,
@@ -24,6 +24,7 @@ export async function pushProject(id) {
     reference_image: /^https?:/i.test(project.referenceImage || '') ? project.referenceImage : ''
   }
   try {
+    await ensureToken()
     if (meta.remoteId) await updateRemote(meta.remoteId, payload)
     else {
       const remote = await createRemote(payload)
@@ -37,6 +38,11 @@ export async function pushProject(id) {
 
 export async function pullProjects() {
   if (!isCloudOn()) return { ok: false, count: 0, reason: 'off' }
+  try {
+    await ensureToken()
+  } catch (e) {
+    return { ok: false, count: 0, reason: 'auth' }
+  }
   let list = []
   try {
     list = await listRemote()

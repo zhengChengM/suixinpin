@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import API_KEY, CORS_ORIGINS, UPLOAD_DIR
 from .db import Base, engine
-from .routers import projects, uploads
+from .routers import auth, projects, uploads
 
 
 @asynccontextmanager
@@ -44,6 +44,7 @@ app.add_middleware(
 )
 
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
+app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(uploads.router)
 
