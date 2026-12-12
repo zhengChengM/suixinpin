@@ -135,7 +135,11 @@ export function login() {
           reject(new Error('获取登录凭证失败'))
           return
         }
-        request('/api/auth/login', { method: 'POST', body: { code: res.code }, auth: false })
+        request('/api/auth/login', {
+          method: 'POST',
+          body: { code: res.code, device_id: deviceId() },
+          auth: false
+        })
           .then((data) => {
             setToken(data.token)
             resolve(data)

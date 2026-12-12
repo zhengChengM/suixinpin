@@ -18,6 +18,8 @@ CODE2SESSION_URL = "https://developer.toutiao.com/api/apps/v2/jscode2session"
 
 class CodeLogin(BaseModel):
     code: str = Field(min_length=4)
+    # 未配置 AppSecret 时用它作为设备身份，保证云同步可用
+    device_id: Optional[str] = None
     nickname: Optional[str] = None
     avatar: Optional[str] = None
 
@@ -45,12 +47,10 @@ def get_or_create_user(db: Session, open_id: str) -> User:
     return user
 
 
-async def exchange_code(code: str) -> str:
+async def exchange_code(code: str) -> Optional[str]:
+    # 未配置密钥时返回 None，交由调用方按设备身份降级（配好密钥后自动走抖音账号身份）
     if not DOUYIN_APPID or not DOUYIN_APP_SECRET:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="服务端未配置 DOUYIN_APPID / DOUYIN_APP_SECRET",
-        )
+        return None
     try:
         async with httpx.AsyncClient(timeout=8) as client:
             resp = await client.post(
@@ -68,6 +68,14 @@ async def exchange_code(code: str) -> str:
 @router.post("/login")
 async def login(payload: CodeLogin, db: Session = Depends(get_db)):
     open_id = await exchange_code(payload.code)
+    if not open_id:
+        # 服务端未配置抖音密钥：用设备标识作为身份，云同步照常可用
+        if not payload.device_id:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="服务端未配置 DOUYIN_APPID / DOUYIN_APP_SECRET",
+            )
+        open_id = "tt:" + payload.device_id
     user = get_or_create_user(db, open_id)
     if payload.nickname and not user.nickname:
         user.nickname = payload.nickname[:60]
