@@ -9,7 +9,9 @@
     "dev:app": "uni -p app",
     "build:app": "uni build -p app",
     "dev:mp-toutiao": "uni -p mp-toutiao",
-    "build:mp-toutiao": "uni build -p mp-toutiao"
+    "build:mp-toutiao": "uni build -p mp-toutiao",
+    "postbuild:mp-toutiao": "node scripts/patch-mp-config.js",
+    "patch:mp-config": "node scripts/patch-mp-config.js"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-5030920261208003",
