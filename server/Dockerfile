@@ -1,7 +1,9 @@
 # 随心拼豆后端镜像 · 抖音云托管（Douyin Cloud）规范：
-# 1) 启动脚本必须位于 /opt/application/run.sh 且有可执行权限
-# 2) 服务默认监听 8000 端口
-FROM python:3.11-slim
+# 1) 启动脚本必须位于 /opt/application/run.sh 且可执行
+# 2) 服务监听 8000 端口
+# 3) 基础镜像使用平台内网仓库，避免构建时拉 Docker Hub 超时
+ARG BASE_IMAGE=public-cn-beijing.cr.volces.com/public/base:python-3.10.6
+FROM ${BASE_IMAGE}
 
 WORKDIR /opt/application
 
@@ -13,12 +15,12 @@ ENV PYTHONUNBUFFERED=1 \
 
 COPY requirements.txt ./
 
-# 国内构建默认走镜像源，避免访问 pypi.org 超时；可用 --build-arg PIP_INDEX_URL=... 覆盖
+# 国内构建默认走镜像源，可用 --build-arg PIP_INDEX_URL=... 覆盖
 ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 ENV PIP_INDEX_URL=${PIP_INDEX_URL} \
     PIP_TIMEOUT=120
 
-RUN pip install --no-cache-dir --retries 5 --timeout 120 -r requirements.txt
+RUN python3 -m pip install --no-cache-dir --retries 5 --timeout 120 -r requirements.txt
 
 COPY app ./app
 COPY run.sh ./run.sh
@@ -30,4 +32,4 @@ RUN mkdir -p /opt/application/data/uploads \
 
 EXPOSE 8000
 
-CMD ["/opt/application/run.sh"]
+ENTRYPOINT ["/bin/sh", "/opt/application/run.sh"]
