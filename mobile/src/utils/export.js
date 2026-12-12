@@ -405,6 +405,24 @@ export function paintSceneDom(scene) {
 
 // ---------- App：uni canvas ----------
 
+// 按比例缩放整个场景（小程序原生画布必须完整处于屏幕内，否则超出的部分不会渲染）
+export function scaleScene(scene, scale) {
+  if (!scene || !scale || Math.abs(scale - 1) < 0.001) return scene
+  const n = (v) => Math.round(v * scale * 100) / 100
+  const keys = ['x', 'y', 'w', 'h', 'r', 'x1', 'y1', 'x2', 'y2', 'fx', 'fy', 'oy', 'blur']
+  const ops = scene.ops.map((op) => {
+    const o = Object.assign({}, op)
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i]
+      if (typeof o[k] === 'number') o[k] = n(o[k])
+    }
+    if (typeof o.lw === 'number') o.lw = Math.max(1, n(o.lw))
+    if (typeof o.size === 'number') o.size = Math.max(6, n(o.size))
+    return o
+  })
+  return { width: n(scene.width), height: n(scene.height), ops }
+}
+
 function parseHexColor(hex) {
   let h = String(hex || '#FFFFFF').replace('#', '')
   if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]

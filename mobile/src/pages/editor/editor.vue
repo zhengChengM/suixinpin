@@ -296,6 +296,7 @@ import {
   downloadCanvas,
   exportFileName,
   renderToUniCanvas,
+  scaleScene,
   saveToAlbum
 } from '@/utils/export'
 
@@ -753,6 +754,14 @@ export default {
       this.exportOpen = false
     },
 
+    // 小程序原生画布要完整显示在屏幕内才会渲染，按屏幕尺寸算缩放比
+    mpExportScale(scene) {
+      const sys = uni.getSystemInfoSync()
+      const maxW = (sys.windowWidth || 375) - 8
+      const maxH = (sys.windowHeight || 667) - 140
+      return Math.min(1, maxW / scene.width, maxH / scene.height)
+    },
+
     async runExport(kind) {
       if (this.exporting) return
       this.exporting = true
@@ -765,10 +774,12 @@ export default {
         })
         if (this.isUniExport) {
           // App / 小程序端：离屏 uni canvas 绘制后保存到相册
-          const scene = buildScene(kind, cells, {
+          const base = buildScene(kind, cells, {
             title: this.title,
             maxSize: this.isMp ? 1200 : 1600
           })
+          // 小程序原生画布必须完整落在屏幕内，超出部分不会渲染（会丢掉外边界和留白）
+          const scene = this.isMp ? scaleScene(base, this.mpExportScale(base)) : base
           this.exportW = scene.width
           this.exportH = scene.height
           await this.$nextTick()
