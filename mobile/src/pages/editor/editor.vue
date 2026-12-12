@@ -14,7 +14,8 @@
       @hint="onHint"
     />
 
-    <!-- App / 小程序端导出用的离屏画布（Canvas V1，兜底方案） -->
+    <!-- #ifndef MP -->
+    <!-- App 端导出用的离屏画布 -->
     <canvas
       v-if="isUniExport"
       id="pdExportCanvas"
@@ -22,9 +23,10 @@
       class="export-cv"
       :style="exportCanvasStyle"
     ></canvas>
+    <!-- #endif -->
 
     <!-- #ifdef MP -->
-    <!-- 小程序高清导出用 Canvas V2，离屏绘制后 toDataURL 写文件 -->
+    <!-- 小程序高清导出用 Canvas V2，按原始尺寸绘制后 toDataURL 原图落盘 -->
     <canvas
       v-if="isUniExport"
       id="pdExportCanvas2d"
@@ -125,7 +127,7 @@
       <view class="sheet-bar"></view>
       <view class="sheet-head">
         <text class="sheet-title">导出作品</text>
-        <text class="sheet-sub">{{ beadCount }} 颗豆子</text>
+        <text class="sheet-sub">{{ beadCount }} 颗豆子 · 构建 {{ buildTag }}</text>
       </view>
       <view class="exp-item" @tap="runExport('art')">
         <view class="exp-ico">
@@ -308,8 +310,6 @@ import {
   exportFileName,
   renderToUniCanvas,
   renderToCanvasHD,
-  scaleScene,
-  fitPixels,
   saveToAlbum
 } from '@/utils/export'
 
@@ -387,6 +387,7 @@ export default {
       exporting: false,
       isApp: typeof plus !== 'undefined',
       isMp: false,
+      buildTag: '20261212-16',
       headerTop: 0,
       exportW: 0,
       exportH: 0,
@@ -402,17 +403,13 @@ export default {
     headerStyle() {
       return this.isMp ? { paddingTop: this.headerTop + 'px' } : null
     },
-    // 高清导出画布（Canvas V2）放在屏幕外，只用于离屏绘制
+    // 高清导出画布（Canvas V2）：留在屏幕内但不可见，保证离屏绘制真实生效
     exportHDStyle() {
       const base = 'width:' + this.export2dW + 'px;height:' + this.export2dH + 'px;'
-      return base + 'position:fixed;left:-9999px;top:0;pointer-events:none;'
+      return base + 'position:fixed;left:0;top:0;opacity:0.01;pointer-events:none;'
     },
     exportCanvasStyle() {
-      const base = 'width:' + this.exportW + 'px;height:' + this.exportH + 'px;'
-      // 小程序原生画布放在屏幕外不会真正渲染，导出图片会为空，这里留在屏幕内并用极低透明度隐藏
-      return this.isMp
-        ? base + 'position:fixed;left:0;top:0;opacity:0.01;pointer-events:none;'
-        : base
+      return 'width:' + this.exportW + 'px;height:' + this.exportH + 'px;'
     },
     mirrorKey() {
       if (this.mirrorX && this.mirrorY) return 'both'
@@ -774,14 +771,6 @@ export default {
       this.exportOpen = false
     },
 
-    // 小程序原生画布要完整显示在屏幕内才会渲染，按屏幕尺寸算缩放比
-    mpExportScale(scene) {
-      const sys = uni.getSystemInfoSync()
-      const maxW = (sys.windowWidth || 375) - 8
-      const maxH = (sys.windowHeight || 667) - 140
-      return Math.min(1, maxW / scene.width, maxH / scene.height)
-    },
-
     async runExport(kind) {
       if (this.exporting) return
       this.exporting = true
@@ -793,44 +782,40 @@ export default {
           cells.push([Number(key.slice(0, idx)), Number(key.slice(idx + 1)), color])
         })
         if (this.isUniExport) {
-          // App / 小程序端：离屏 uni canvas 绘制后保存到相册
-          const base = buildScene(kind, cells, {
-            title: this.title,
-            maxSize: this.isMp ? 3000 : 1600,
-            cellCap: this.isMp ? 160 : undefined
-          })
-          let path = null
-          let tag = ''
+          // 小程序：Canvas V2 离屏按原始尺寸绘制，toDataURL 原图直存，不做任何缩放
           if (this.isMp) {
-            // 高清：Canvas V2 离屏绘制，按目标像素总量调整尺寸后写文件
-            const hd = fitPixels(base, 1800000, 4)
-            this.export2dW = hd.width
-            this.export2dH = hd.height
+            const scene = buildScene(kind, cells, {
+              title: this.title,
+              maxSize: 4000,
+              cellCap: 200
+            })
+            this.export2dW = scene.width
+            this.export2dH = scene.height
             await this.$nextTick()
             await new Promise((resolve) => setTimeout(resolve, 150))
-            try {
-              const hdRes = await renderToCanvasHD(hd, 'pdExportCanvas2d')
-              path = hdRes.path
-              tag = '高清 ' + hdRes.width + '×' + hdRes.height
-            } catch (err) {
-              console.error('[export-fallback] ' + (err && (err.errMsg || err.message)))
-              path = null
-            }
+            const res = await renderToCanvasHD(scene, 'pdExportCanvas2d')
+            await saveToAlbum(res.path)
+            uni.hideLoading()
+            this.exportOpen = false
+            uni.showModal({
+              title: '导出成功',
+              content: `${res.width}×${res.height} · 构建 ${this.buildTag}`,
+              showCancel: false,
+              confirmText: '好'
+            })
+            return
           }
-          if (!path) {
-            // 兜底：Canvas V1 画布，必须完整处于屏幕内，按屏幕尺寸等比缩放
-            const scene = this.isMp ? scaleScene(base, this.mpExportScale(base)) : base
-            this.exportW = scene.width
-            this.exportH = scene.height
-            await this.$nextTick()
-            await new Promise((resolve) => setTimeout(resolve, 150))
-            path = await renderToUniCanvas(scene, 'pdExportCanvas', this)
-            tag = '兼容 ' + Math.round(scene.width) + '×' + Math.round(scene.height)
-          }
+          // App：离屏 uni canvas 绘制后保存到相册
+          const scene = buildScene(kind, cells, { title: this.title, maxSize: 1600 })
+          this.exportW = scene.width
+          this.exportH = scene.height
+          await this.$nextTick()
+          await new Promise((resolve) => setTimeout(resolve, 150))
+          const path = await renderToUniCanvas(scene, 'pdExportCanvas', this)
           await saveToAlbum(path)
           uni.hideLoading()
           this.exportOpen = false
-          uni.showToast({ title: '已保存 ' + tag, icon: 'none', duration: 1800 })
+          uni.showToast({ title: '已保存到相册', icon: 'none', duration: 1800 })
         } else {
           // H5：离屏 DOM canvas 生成后触发下载
           const scene = buildScene(kind, cells, { title: this.title, maxSize: 3600 })

@@ -1,4 +1,4 @@
-// 导出渲染：成品图 / 编号图（H5 下载 PNG，App 保存到相册）
+﻿// 导出渲染：成品图 / 编号图（H5 下载 PNG，App 保存到相册）
 import { BEAD_COLORS } from './palette'
 
 const FONT = '"PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
@@ -328,15 +328,6 @@ export function buildScene(kind, cells, options = {}) {
     : chartScene(data, options, maxSize, cap)
 }
 
-// 按目标像素总量调整场景尺寸：小图放大、大图收缩，保证导出图片落在同一像素量级
-export function fitPixels(scene, target = 1800000, maxScale = 4) {
-  if (!scene || !scene.width || !scene.height) return scene
-  let k = Math.sqrt(target / (scene.width * scene.height))
-  if (k > maxScale) k = maxScale
-  if (k > 0.98 && k < 1.02) return scene
-  return scaleScene(scene, k)
-}
-
 // ---------- H5：DOM canvas ----------
 
 export function paintSceneDom(scene) {
@@ -416,24 +407,6 @@ export function paintSceneDom(scene) {
 }
 
 // ---------- App：uni canvas ----------
-
-// 按比例缩放整个场景（小程序原生画布必须完整处于屏幕内，否则超出的部分不会渲染）
-export function scaleScene(scene, scale) {
-  if (!scene || !scale || Math.abs(scale - 1) < 0.001) return scene
-  const n = (v) => Math.round(v * scale * 100) / 100
-  const keys = ['x', 'y', 'w', 'h', 'r', 'x1', 'y1', 'x2', 'y2', 'fx', 'fy', 'oy', 'blur']
-  const ops = scene.ops.map((op) => {
-    const o = Object.assign({}, op)
-    for (let i = 0; i < keys.length; i++) {
-      const k = keys[i]
-      if (typeof o[k] === 'number') o[k] = n(o[k])
-    }
-    if (typeof o.lw === 'number') o.lw = Math.max(1, n(o.lw))
-    if (typeof o.size === 'number') o.size = Math.max(6, n(o.size))
-    return o
-  })
-  return { width: n(scene.width), height: n(scene.height), ops }
-}
 
 function parseHexColor(hex) {
   let h = String(hex || '#FFFFFF').replace('#', '')
@@ -625,122 +598,8 @@ function decorateCanvas2D(ctx) {
   return ctx
 }
 
-// ---------- 自绘 PNG 编码（toDataURL 不可用时兜底） ----------
-
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256)
-  for (let n = 0; n < 256; n++) {
-    let c = n
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-    t[n] = c >>> 0
-  }
-  return t
-})()
-
-function crc32(bytes) {
-  let c = 0xffffffff
-  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8)
-  return (c ^ 0xffffffff) >>> 0
-}
-
-function adler32(bytes) {
-  let a = 1
-  let b = 0
-  for (let i = 0; i < bytes.length; i++) {
-    a = (a + bytes[i]) % 65521
-    b = (b + a) % 65521
-  }
-  return ((b << 16) | a) >>> 0
-}
-
-function pngChunk(type, data) {
-  const out = new Uint8Array(12 + data.length)
-  const dv = new DataView(out.buffer)
-  dv.setUint32(0, data.length)
-  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i)
-  out.set(data, 8)
-  const body = out.subarray(4, 8 + data.length)
-  dv.setUint32(8 + data.length, crc32(body))
-  return out
-}
-
-// 用 zlib 的 stored 块（不压缩）编码 PNG，体积较大但实现简单、不依赖平台 API
-function encodePNG(rgba, width, height) {
-  const rowLen = width * 4
-  const raw = new Uint8Array((rowLen + 1) * height)
-  for (let y = 0; y < height; y++) {
-    raw[y * (rowLen + 1)] = 0
-    raw.set(rgba.subarray(y * rowLen, (y + 1) * rowLen), y * (rowLen + 1) + 1)
-  }
-  const blockMax = 65535
-  const blocks = Math.max(1, Math.ceil(raw.length / blockMax))
-  const z = new Uint8Array(2 + blocks * 5 + raw.length + 4)
-  let p = 0
-  z[p++] = 0x78
-  z[p++] = 0x01
-  for (let i = 0; i < blocks; i++) {
-    const off = i * blockMax
-    const len = Math.min(blockMax, raw.length - off)
-    z[p++] = i === blocks - 1 ? 1 : 0
-    z[p++] = len & 255
-    z[p++] = (len >>> 8) & 255
-    const nlen = ~len & 0xffff
-    z[p++] = nlen & 255
-    z[p++] = (nlen >>> 8) & 255
-    z.set(raw.subarray(off, off + len), p)
-    p += len
-  }
-  const ad = adler32(raw)
-  z[p++] = (ad >>> 24) & 255
-  z[p++] = (ad >>> 16) & 255
-  z[p++] = (ad >>> 8) & 255
-  z[p++] = ad & 255
-
-  const ihdr = new Uint8Array(13)
-  const hdv = new DataView(ihdr.buffer)
-  hdv.setUint32(0, width)
-  hdv.setUint32(4, height)
-  ihdr[8] = 8
-  ihdr[9] = 6
-  const parts = [
-    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
-    pngChunk('IHDR', ihdr),
-    pngChunk('IDAT', z),
-    pngChunk('IEND', new Uint8Array(0))
-  ]
-  let total = 0
-  for (let i = 0; i < parts.length; i++) total += parts[i].length
-  const out = new Uint8Array(total)
-  let off = 0
-  for (let i = 0; i < parts.length; i++) {
-    out.set(parts[i], off)
-    off += parts[i].length
-  }
-  return out
-}
-
-function bytesToBase64(bytes) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-  const len = bytes.length
-  let out = ''
-  let i = 0
-  for (; i + 2 < len; i += 3) {
-    const n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2]
-    out += chars[(n >>> 18) & 63] + chars[(n >>> 12) & 63] + chars[(n >>> 6) & 63] + chars[n & 63]
-  }
-  const rem = len - i
-  if (rem === 1) {
-    const n = bytes[i] << 16
-    out += chars[(n >>> 18) & 63] + chars[(n >>> 12) & 63] + '=='
-  } else if (rem === 2) {
-    const n = (bytes[i] << 16) | (bytes[i + 1] << 8)
-    out += chars[(n >>> 18) & 63] + chars[(n >>> 12) & 63] + chars[(n >>> 6) & 63] + '='
-  }
-  return out
-}
-
-// 小程序高清导出：Canvas V2 离屏满尺寸绘制 -> 取图片数据 -> 写入本地文件
-// 抖音 Canvas V2 不支持 canvasToTempFilePath，优先 toDataURL，不可用时用 getImageData 自行编码 PNG
+// 小程序高清导出：Canvas V2 离屏按原始尺寸绘制 -> toDataURL 取原图 -> 写入本地文件
+// 抖音 Canvas V2 不支持 canvasToTempFilePath，用 toDataURL 取原图后交给文件系统落盘
 export function renderToCanvasHD(scene, canvasId) {
   return new Promise((resolve, reject) => {
     const fail = (err) => {
@@ -773,25 +632,15 @@ export function renderToCanvasHD(scene, canvasId) {
           const w = Math.floor(scene.width)
           const h = Math.floor(scene.height)
           try {
-            let base64 = ''
-            let method = 'toDataURL'
-            try {
-              const url = node.toDataURL('image/png')
-              base64 = String(url || '').split(',')[1] || ''
-            } catch (err) {
-              base64 = ''
-            }
-            if (!base64) {
-              const img = ctx.getImageData(0, 0, w, h)
-              base64 = bytesToBase64(encodePNG(img.data, w, h))
-              method = 'getImageData'
-            }
+            const url = node.toDataURL('image/png')
+            const base64 = String(url || '').split(',')[1] || ''
+            if (!base64) throw new Error('图片编码失败（toDataURL 未返回数据）')
             const fs = tt.getFileSystemManager()
             const dir = (tt.env && tt.env.USER_DATA_PATH) || 'ttfile://user'
             const filePath = dir + '/pd-export-' + Date.now() + '.png'
             fs.writeFileSync(filePath, base64, 'base64')
             clearTimeout(timer)
-            resolve({ path: filePath, method, width: w, height: h })
+            resolve({ path: filePath, width: w, height: h })
           } catch (err) {
             clearTimeout(timer)
             fail(err)
