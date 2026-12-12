@@ -309,6 +309,7 @@ import {
   renderToUniCanvas,
   renderToCanvasHD,
   scaleScene,
+  upscaleScene,
   saveToAlbum
 } from '@/utils/export'
 
@@ -800,13 +801,15 @@ export default {
           let path = null
           if (this.isMp) {
             // 高清：Canvas V2 离屏满尺寸绘制后写文件（toDataURL）
-            this.export2dW = base.width
-            this.export2dH = base.height
+            const hd = upscaleScene(base, 1200, 2400)
+            this.export2dW = hd.width
+            this.export2dH = hd.height
             await this.$nextTick()
             await new Promise((resolve) => setTimeout(resolve, 150))
             try {
-              path = await renderToCanvasHD(base, 'pdExportCanvas2d')
+              path = await renderToCanvasHD(hd, 'pdExportCanvas2d')
             } catch (err) {
+              console.error('[export-fallback] ' + (err && (err.errMsg || err.message)))
               path = null
             }
           }

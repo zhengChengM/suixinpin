@@ -423,6 +423,17 @@ export function scaleScene(scene, scale) {
   return { width: n(scene.width), height: n(scene.height), ops }
 }
 
+// 超采样放大：场景里单颗豆子有尺寸上限，小图直接导出像素很低，
+// 按倍数重画（矢量放大，不是位图拉伸）以获得高清图
+export function upscaleScene(scene, minW = 1200, maxH = 2400) {
+  if (!scene || !scene.width) return scene
+  let k = minW / scene.width
+  if (k < 1) k = 1
+  if (scene.height * k > maxH) k = maxH / scene.height
+  if (k <= 1.02) return scene
+  return scaleScene(scene, Math.min(k, 4))
+}
+
 function parseHexColor(hex) {
   let h = String(hex || '#FFFFFF').replace('#', '')
   if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]
@@ -617,7 +628,11 @@ function decorateCanvas2D(ctx) {
 // 抖音的 Canvas V2 不支持 canvasToTempFilePath，所以走 toDataURL + 文件系统
 export function renderToCanvasHD(scene, canvasId) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('导出超时，请重试')), 8000)
+    const fail = (err) => {
+      console.error('[export-hd] ' + (err && (err.errMsg || err.message || err)))
+      reject(err instanceof Error ? err : new Error(String(err)))
+    }
+    const timer = setTimeout(() => fail(new Error('导出超时，请重试')), 8000)
     tt.createSelectorQuery()
       .select('#' + canvasId)
       .fields({ node: true, size: true })
@@ -625,7 +640,7 @@ export function renderToCanvasHD(scene, canvasId) {
         const node = res && res[0] && res[0].node
         if (!node) {
           clearTimeout(timer)
-          reject(new Error('导出画布未就绪'))
+          fail(new Error('导出画布未就绪'))
           return
         }
         try {
@@ -635,7 +650,7 @@ export function renderToCanvasHD(scene, canvasId) {
           paintSceneUni(ctx, scene, false)
         } catch (err) {
           clearTimeout(timer)
-          reject(err)
+          fail(err)
           return
         }
         setTimeout(() => {
@@ -651,7 +666,7 @@ export function renderToCanvasHD(scene, canvasId) {
             resolve(filePath)
           } catch (err) {
             clearTimeout(timer)
-            reject(err)
+            fail(err)
           }
         }, 120)
       })
