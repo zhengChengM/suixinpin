@@ -388,8 +388,10 @@ export default {
     },
     exportCanvasStyle() {
       const base = 'width:' + this.exportW + 'px;height:' + this.exportH + 'px;'
-      // 小程序 Canvas V1 是原生组件，移出屏幕外绘制，避免遮挡界面
-      return this.isMp ? base + 'position:fixed;left:-9999px;top:0;' : base
+      // 小程序原生画布放在屏幕外不会真正渲染，导出图片会为空，这里留在屏幕内并用极低透明度隐藏
+      return this.isMp
+        ? base + 'position:fixed;left:0;top:0;opacity:0.01;pointer-events:none;'
+        : base
     },
     mirrorKey() {
       if (this.mirrorX && this.mirrorY) return 'both'
@@ -772,10 +774,20 @@ export default {
           await this.$nextTick()
           await new Promise((resolve) => setTimeout(resolve, 150))
           const path = await renderToUniCanvas(scene, 'pdExportCanvas', this)
-          await saveToAlbum(path)
-          uni.hideLoading()
-          this.exportOpen = false
-          uni.showToast({ title: '已保存到相册', icon: 'none', duration: 1600 })
+          try {
+            await saveToAlbum(path)
+            uni.hideLoading()
+            this.exportOpen = false
+            uni.showToast({ title: '已保存到相册', icon: 'none', duration: 1600 })
+          } catch (err) {
+            // 隐私协议未声明相册权限时，退化为全屏预览，用户可长按保存
+            const m = String((err && (err.errMsg || err.message)) || '')
+            if (m.indexOf('privacy') < 0 && m.indexOf('api scope') < 0) throw err
+            uni.hideLoading()
+            this.exportOpen = false
+            uni.previewImage({ urls: [path], current: path })
+            uni.showToast({ title: '长按图片即可保存', icon: 'none', duration: 2600 })
+          }
         } else {
           // H5：离屏 DOM canvas 生成后触发下载
           const scene = buildScene(kind, cells, { title: this.title, maxSize: 3600 })
