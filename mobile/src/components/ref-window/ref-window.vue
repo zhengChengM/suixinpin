@@ -10,6 +10,7 @@
     >
       <view class="ref-grip"></view>
       <text class="ref-title">参考图</text>
+      <!-- #ifndef MP -->
       <view
         class="ref-mini"
         :class="{ 'is-on': overlayOn }"
@@ -17,6 +18,7 @@
       >
         <view class="ico ico-overlay" style="width: 13px; height: 13px"></view>
       </view>
+      <!-- #endif -->
       <view class="ref-mini" @tap.stop="choose">
         <view class="ico ico-image" style="width: 13px; height: 13px"></view>
       </view>

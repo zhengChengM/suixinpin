@@ -52,11 +52,9 @@
         <view class="tb-btn" :class="{ 'is-on': exportOpen }" @tap="openExport">
           <view class="ico ico-export"></view>
         </view>
-        <!-- #ifndef MP -->
         <view class="tb-btn" :class="{ 'is-on': refOpen }" @tap="toggleRef">
           <view class="ico ico-image"></view>
         </view>
-        <!-- #endif -->
       </view>
     </view>
 
@@ -100,8 +98,7 @@
       </view>
     </view>
 
-    <!-- 浮动参考图（小程序一次性版暂不提供铺图） -->
-    <!-- #ifndef MP -->
+    <!-- 浮动参考图 -->
     <ref-window
       v-if="refOpen"
       :image="refImage"
@@ -114,7 +111,6 @@
       @toggle-overlay="toggleOverlay"
       @toggle-adjust="toggleAdjust"
     />
-    <!-- #endif -->
 
     <!-- 操作提示 -->
     <view class="hint" :class="{ 'is-show': showHint }">
@@ -297,8 +293,8 @@ import BeadCanvas from '@/components/bead-canvas-mp/bead-canvas-mp.vue'
 // #endif
 // #ifndef MP
 import BeadCanvas from '@/components/bead-canvas/bead-canvas.vue'
-import RefWindow from '@/components/ref-window/ref-window.vue'
 // #endif
+import RefWindow from '@/components/ref-window/ref-window.vue'
 import { BEAD_COLORS, DEFAULT_COLOR } from '@/utils/palette'
 import { CANVAS_PALETTES, detectTheme } from '@/utils/theme'
 import { getProject, createProject, saveProject } from '@/utils/projects'
@@ -334,9 +330,7 @@ const COLOR_GROUPS = ['全部', '灰阶', '大地', '红粉', '橙黄', '绿色'
 export default {
   components: {
     BeadCanvas,
-    // #ifndef MP
     RefWindow
-    // #endif
   },
   data() {
     return {
