@@ -3,6 +3,8 @@
     <bead-canvas
       ref="canvas"
       class="canvas"
+      :stage-width="stageW"
+      :stage-height="stageH"
       :cfg="cfg"
       :patch="patch"
       @stroke="onStroke"
@@ -331,6 +333,8 @@ export default {
       projectId: '',
       title: '未命名作品',
       beadCount: 0,
+      stageW: 0,
+      stageH: 0,
       tool: 'brush',
       color: DEFAULT_COLOR,
       showGrid: true,
@@ -415,7 +419,11 @@ export default {
     this.theme = detectTheme()
     let statusBar = 0
     try {
-      statusBar = uni.getSystemInfoSync().statusBarHeight || 0
+      const sys = uni.getSystemInfoSync()
+      statusBar = sys.statusBarHeight || 0
+      // 小程序 canvas 需要明确的像素尺寸，铺满整个窗口
+      this.stageW = sys.windowWidth || 0
+      this.stageH = sys.windowHeight || 0
     } catch (e) {
       statusBar = 0
     }
@@ -502,13 +510,20 @@ export default {
       else if (name === 'onHint') this.onHint(payload)
     },
 
-    onHint(payload) {
+    // 小程序自定义组件事件会把载荷放在 detail 里，H5 直接传对象，这里统一
+    payloadOf(raw) {
+      return raw && raw.detail ? raw.detail : raw
+    },
+
+    onHint(raw) {
+      const payload = this.payloadOf(raw)
       if (payload && payload.text) {
         uni.showToast({ title: payload.text, icon: 'none', duration: 1500 })
       }
     },
 
-    onStroke(payload) {
+    onStroke(raw) {
+      const payload = this.payloadOf(raw)
       const items = payload && payload.items
       if (!items || !items.length) return
       for (let i = 0; i < items.length; i++) {
@@ -527,7 +542,8 @@ export default {
       this.scheduleSave()
     },
 
-    onPickColor(payload) {
+    onPickColor(raw) {
+      const payload = this.payloadOf(raw)
       const color = payload && payload.color
       if (!color) {
         uni.showToast({ title: '这里还没有豆子', icon: 'none', duration: 900 })
@@ -538,7 +554,8 @@ export default {
       this.pushCfg()
     },
 
-    onViewChange(payload) {
+    onViewChange(raw) {
+      const payload = this.payloadOf(raw)
       const scale = (payload && payload.scale) || 1
       this.zoomText = Math.round(scale * 100) + '%'
     },
@@ -915,6 +932,12 @@ export default {
 }
 
 .canvas {
+  /* 小程序自定义组件宿主必须给尺寸，否则内部 canvas 布局为 0、也收不到触摸 */
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
   z-index: 1;
 }
 

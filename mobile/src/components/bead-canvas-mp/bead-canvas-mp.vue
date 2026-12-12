@@ -1,8 +1,9 @@
 <template>
   <canvas
     :id="canvasId"
-    :canvas-id="canvasId"
+    type="2d"
     class="bead-canvas-mp"
+    :style="canvasStyle"
     @touchstart="onTouchStart"
     @touchmove="onTouchMove"
     @touchend="onTouchEnd"
@@ -26,12 +27,27 @@ export default {
     patch: {
       type: Object,
       default: () => ({})
+    },
+    // 小程序里 canvas 必须给明确的像素尺寸，否则 boundingClientRect 为 0
+    stageWidth: {
+      type: Number,
+      default: 0
+    },
+    stageHeight: {
+      type: Number,
+      default: 0
     }
   },
   emits: ['stroke', 'pick', 'view', 'ready', 'hint'],
   data() {
     return {
       canvasId: 'pdCanvas'
+    }
+  },
+  computed: {
+    canvasStyle() {
+      if (!this.stageWidth || !this.stageHeight) return ''
+      return `width:${this.stageWidth}px;height:${this.stageHeight}px;`
     }
   },
   watch: {
@@ -85,7 +101,6 @@ export default {
     this._lpTimer = null
   },
   mounted() {
-    this.ctx = uni.createCanvasContext(this.canvasId, this)
     this.measure(0)
   },
   beforeUnmount() {
@@ -93,32 +108,83 @@ export default {
   },
   methods: {
     // ---------- 尺寸测量 ----------
+    applySize(width, height, rect) {
+      this._rect = rect
+      this.w = width
+      this.h = height
+      if (!this._centered) {
+        this.tx = width / 2
+        this.ty = height / 2
+        this._centered = true
+      }
+      if (this.cfg) this.applyCfg(this.cfg)
+      if (this.patch) this.applyPatch(this.patch)
+      this.requestDraw()
+      if (!this._ready) {
+        this._ready = true
+        this.$emit('ready')
+      }
+    },
+
     measure(attempt) {
       const query = uni.createSelectorQuery().in(this)
       query
         .select('#' + this.canvasId)
-        .boundingClientRect((rect) => {
-          if (rect && rect.width && rect.height) {
-            this._rect = rect
-            this.w = rect.width
-            this.h = rect.height
-            if (!this._centered) {
-              this.tx = this.w / 2
-              this.ty = this.h / 2
-              this._centered = true
-            }
-            if (this.cfg) this.applyCfg(this.cfg)
-            if (this.patch) this.applyPatch(this.patch)
-            this.requestDraw()
-            if (!this._ready) {
-              this._ready = true
-              this.$emit('ready')
-            }
-          } else if (attempt < 8) {
-            setTimeout(() => this.measure(attempt + 1), 120)
+        .fields({ node: true, size: true })
+        .exec((res) => {
+          const item = res && res[0]
+          const node = item && item.node
+          if (!node) {
+            if (attempt < 8) setTimeout(() => this.measure(attempt + 1), 150)
+            return
           }
+          const width = item.width > 0 ? item.width : this.stageWidth
+          const height = item.height > 0 ? item.height : this.stageHeight
+          if (!width || !height) {
+            if (attempt < 8) setTimeout(() => this.measure(attempt + 1), 150)
+            return
+          }
+          // 2D 画布需要显式设置像素尺寸，并按设备像素比缩放
+          let dpr = 1
+          try {
+            dpr = uni.getSystemInfoSync().pixelRatio || 1
+          } catch (e) {
+            dpr = 1
+          }
+          node.width = Math.round(width * dpr)
+          node.height = Math.round(height * dpr)
+          this.canvasNode = node
+          this.ctx = this.decorateCtx(node.getContext('2d'))
+          if (this.ctx) this.ctx.scale(dpr, dpr)
+          this.applySize(width, height, { left: 0, top: 0, width, height })
         })
-        .exec()
+    },
+
+    // 2D 画布用属性赋值，这里补齐旧版 canvas 的 setXxx 写法，绘制逻辑两端共用
+    decorateCtx(ctx) {
+      if (!ctx) return ctx
+      ctx.setFillStyle = (value) => {
+        ctx.fillStyle = value
+      }
+      ctx.setStrokeStyle = (value) => {
+        ctx.strokeStyle = value
+      }
+      ctx.setLineWidth = (value) => {
+        ctx.lineWidth = value
+      }
+      ctx.setGlobalAlpha = (value) => {
+        ctx.globalAlpha = value
+      }
+      ctx.setFontSize = (value) => {
+        ctx.font = value + 'px sans-serif'
+      }
+      ctx.setTextAlign = (value) => {
+        ctx.textAlign = value
+      }
+      ctx.setTextBaseline = (value) => {
+        ctx.textBaseline = value
+      }
+      return ctx
     },
 
     // ---------- 配置 / 数据 ----------
@@ -224,13 +290,11 @@ export default {
         return
       }
       this.paint(ctx)
-      ctx.draw(false, () => {
-        this._drawing = false
-        if (this._dirty) {
-          this._dirty = false
-          this.requestDraw()
-        }
-      })
+      this._drawing = false
+      if (this._dirty) {
+        this._dirty = false
+        this.requestDraw()
+      }
     },
 
     paint(ctx) {
@@ -436,7 +500,11 @@ export default {
       const pts = this.mirrorPoints(gx, gy)
       let changed = false
       for (let i = 0; i < pts.length; i++) {
-        if (this.applyCell(pts[i][0], pts[i][1], color)) changed = true
+        if (this.applyCell(pts[i][0], pts[i][1], color)) {
+          changed = true
+          // 记录本次笔画的变更，抬手时统一告知页面
+          if (this.stroke) this.stroke.push({ x: pts[i][0], y: pts[i][1], c: color == null ? null : color })
+        }
       }
       return changed
     },
@@ -677,7 +745,8 @@ export default {
         return
       }
       this.mode = 'paint'
-      this.stroke = []
+      // 同一次手势可能触发多次 touchstart，这里不要重置已记录的笔画
+      if (!this.stroke) this.stroke = []
       this.startLongPress(p)
       this.paintAt(p)
       this.requestDraw()
@@ -780,12 +849,11 @@ export default {
 </script>
 
 <style scoped>
+/* 小程序自定义组件的宿主节点没有尺寸，100% 会解析成 0，这里用视口单位铺满 */
 .bead-canvas-mp {
-  position: absolute;
+  position: fixed;
   left: 0;
   top: 0;
-  width: 100%;
-  height: 100%;
   display: block;
   background-color: #ffffff;
 }
