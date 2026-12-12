@@ -560,19 +560,28 @@ export function renderToUniCanvas(scene, canvasId, component) {
 }
 
 export function saveToAlbum(filePath) {
+  const api = typeof tt !== 'undefined' ? tt : uni
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('保存相册超时')), 10000)
-    uni.saveImageToPhotosAlbum({
-      filePath,
-      success: (res) => {
-        clearTimeout(timer)
-        resolve(res)
-      },
-      fail: (err) => {
-        clearTimeout(timer)
-        reject(err)
-      }
-    })
+    const timer = setTimeout(() => reject(new Error('保存相册超时')), 15000)
+    const save = () => {
+      api.saveImageToPhotosAlbum({
+        filePath,
+        success: (res) => {
+          clearTimeout(timer)
+          resolve(res)
+        },
+        fail: (err) => {
+          clearTimeout(timer)
+          reject(err)
+        }
+      })
+    }
+    // 抖音要求先通过隐私协议授权，否则保存会直接报 privacy permission is not authorized
+    if (typeof tt !== 'undefined' && typeof api.requirePrivacyAuthorize === 'function') {
+      api.requirePrivacyAuthorize({ success: save, fail: save })
+      return
+    }
+    save()
   })
 }
 

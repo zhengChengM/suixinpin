@@ -795,7 +795,29 @@ export default {
       } catch (e) {
         uni.hideLoading()
         const msg = (e && (e.errMsg || e.message)) || ''
-        if (msg.indexOf('auth') >= 0 || msg.indexOf('deny') >= 0 || msg.indexOf('authorize') >= 0) {
+        if (msg.indexOf('api scope is not declared') >= 0) {
+          // 抖音：隐私协议里没有声明相册权限，任何保存调用都会被拒绝
+          uni.showModal({
+            title: '相册保存未开通',
+            content:
+              '小程序隐私协议中未声明相册权限，需要在抖音开放平台配置隐私协议并声明「相册（写入）」后重新发布。\n\n' +
+              msg,
+            showCancel: false,
+            confirmText: '知道了'
+          })
+        } else if (msg.indexOf('privacy') >= 0) {
+          // 抖音隐私协议未授权时会直接拒绝保存
+          uni.showModal({
+            title: '未授权保存相册',
+            content: String(msg) + '\n\n请在小程序右上角「…」→「设置」中允许访问相册后重试。',
+            showCancel: false,
+            confirmText: '知道了'
+          })
+        } else if (
+          msg.indexOf('auth') >= 0 ||
+          msg.indexOf('deny') >= 0 ||
+          msg.indexOf('authorize') >= 0
+        ) {
           uni.showModal({
             title: '需要相册权限',
             content: '请在系统设置中允许「随心拼豆」访问相册后重试',
@@ -807,10 +829,11 @@ export default {
             }
           })
         } else {
-          uni.showToast({
-            title: msg ? '导出失败：' + String(msg).slice(0, 40) : '导出失败，请重试',
-            icon: 'none',
-            duration: 2200
+          uni.showModal({
+            title: '导出失败',
+            content: msg || '请稍后重试',
+            showCancel: false,
+            confirmText: '知道了'
           })
         }
       } finally {
