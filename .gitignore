@@ -11,3 +11,5 @@ server/data/
 *.db-journal
 .screenshots/
 .DS_Store
+
+mobile/随心拼/
