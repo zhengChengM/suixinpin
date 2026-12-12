@@ -130,13 +130,10 @@ function artScene(data, maxSize, cellCap = 42) {
   return { width, height, ops }
 }
 
-// 边界按「豆子所在的方块」确定：大图对齐到 10 格分块，小图对齐到整格
+// 边界按「豆子所在的方块」确定：始终对齐到 10 格分块，保留点位所在的整块区域，
+// 不沿点位直接裁切，保证导出的区块完整。
 function resolveBounds(data) {
   const BLOCK = 10
-  const needBlock = data.cols > 24 || data.rows > 24
-  if (!needBlock) {
-    return { minX: data.minX, minY: data.minY, cols: data.cols, rows: data.rows, block: false }
-  }
   const minX = Math.floor(data.minX / BLOCK) * BLOCK
   const minY = Math.floor(data.minY / BLOCK) * BLOCK
   const maxX = Math.ceil((data.minX + data.cols) / BLOCK) * BLOCK
