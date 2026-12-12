@@ -80,6 +80,11 @@ export function listTrashed() {
   return list.sort((a, b) => b.deletedAt - a.deletedAt)
 }
 
+// 含回收站在内的全部作品索引，用于按 remoteId 匹配（回收站里的也要匹配上，避免重复拉取）
+export function listAllIndex() {
+  return readIndex()
+}
+
 export function getProject(id) {
   if (!id) return null
   const raw = store.get(DATA_PREFIX + id)

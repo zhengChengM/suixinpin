@@ -1,12 +1,13 @@
 // 云同步：把本地作品推到后端，或从后端拉回本地
-import { isCloudOn, ensureToken, listRemote, getRemote, createRemote, updateRemote, uploadImage } from './api'
+import { isCloudOn, ensureToken, listRemote, getRemote, createRemote, updateRemote, uploadImage, deleteRemote } from './api'
 import {
   getProject,
   getProjectMeta,
   createProject,
   saveProject,
   setProjectRemoteId,
-  listProjects
+  listProjects,
+  listAllIndex
 } from './projects'
 
 function toBeads(cells) {
@@ -60,9 +61,19 @@ export async function pullProjects() {
   for (let i = 0; i < localList.length; i++) {
     if (localList[i].remoteId) remoteIdMap.set(String(localList[i].remoteId), localList[i].id)
   }
+  // 回收站里的作品也要参与匹配：本地已经删掉的，再次拉取时不能又跑出来一份
+  const trashedRemote = new Set()
+  const all = listAllIndex()
+  for (let i = 0; i < all.length; i++) {
+    const meta = all[i]
+    if (meta && meta.deletedAt && meta.remoteId) trashedRemote.add(String(meta.remoteId))
+  }
   let count = 0
   for (let i = 0; i < list.length; i++) {
     const item = list[i]
+    const remoteId = String(item.id)
+    // 本地已移入回收站：以本地为准，不再拉回来
+    if (trashedRemote.has(remoteId)) continue
     try {
       const detail = await getRemote(item.id)
       const localId = remoteIdMap.get(String(item.id))
@@ -92,5 +103,23 @@ export async function uploadReference(filePath) {
     return await uploadImage(filePath)
   } catch (e) {
     return ''
+  }
+}
+
+// 彻底删除时同步删掉云端副本，避免下次拉取又冒出来
+export async function removeFromCloud(remoteIds) {
+  const ids = (remoteIds || []).filter(Boolean)
+  if (!isCloudOn() || !ids.length) return
+  try {
+    await ensureToken()
+  } catch (e) {
+    return
+  }
+  for (let i = 0; i < ids.length; i++) {
+    try {
+      await deleteRemote(ids[i])
+    } catch (e) {
+      // 单个失败不影响其它
+    }
   }
 }

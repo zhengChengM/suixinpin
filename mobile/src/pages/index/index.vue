@@ -191,7 +191,7 @@ import {
   formatTime
 } from '@/utils/projects'
 import { isCloudOn, setCloudOn, getApiBase, setApiBase, getApiKey, setApiKey, ensureToken, clearToken } from '@/utils/api'
-import { pullProjects } from '@/utils/cloud'
+import { pullProjects, removeFromCloud } from '@/utils/cloud'
 
 const SORTS = [
   { key: 'recent', label: '最近编辑' },
@@ -334,6 +334,7 @@ export default {
         confirmColor: '#E2552A',
         success: (res) => {
           if (!res.confirm) return
+          removeFromCloud(this.trashList.map((p) => p.remoteId))
           const removed = emptyTrash()
           this.refresh()
           uni.showToast({ title: `已清空 ${removed} 个`, icon: 'none', duration: 1200 })
@@ -490,6 +491,7 @@ export default {
         confirmColor: '#E2552A',
         success: (res) => {
           if (!res.confirm) return
+          removeFromCloud([p.remoteId])
           purgeProject(p.id)
           this.refresh()
         }
