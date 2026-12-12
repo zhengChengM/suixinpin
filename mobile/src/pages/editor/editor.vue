@@ -774,20 +774,10 @@ export default {
           await this.$nextTick()
           await new Promise((resolve) => setTimeout(resolve, 150))
           const path = await renderToUniCanvas(scene, 'pdExportCanvas', this)
-          try {
-            await saveToAlbum(path)
-            uni.hideLoading()
-            this.exportOpen = false
-            uni.showToast({ title: '已保存到相册', icon: 'none', duration: 1600 })
-          } catch (err) {
-            // 隐私协议未声明相册权限时，退化为全屏预览，用户可长按保存
-            const m = String((err && (err.errMsg || err.message)) || '')
-            if (m.indexOf('privacy') < 0 && m.indexOf('api scope') < 0) throw err
-            uni.hideLoading()
-            this.exportOpen = false
-            uni.previewImage({ urls: [path], current: path })
-            uni.showToast({ title: '长按图片即可保存', icon: 'none', duration: 2600 })
-          }
+          await saveToAlbum(path)
+          uni.hideLoading()
+          this.exportOpen = false
+          uni.showToast({ title: '已保存到相册', icon: 'none', duration: 1600 })
         } else {
           // H5：离屏 DOM canvas 生成后触发下载
           const scene = buildScene(kind, cells, { title: this.title, maxSize: 3600 })
