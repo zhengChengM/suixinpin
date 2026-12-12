@@ -18,6 +18,7 @@
     <canvas
       v-if="isUniExport"
       id="pdExportCanvas"
+      type="2d"
       canvas-id="pdExportCanvas"
       class="export-cv"
       :style="exportCanvasStyle"

@@ -405,7 +405,7 @@ export function paintSceneDom(scene) {
 
 // ---------- App：uni canvas ----------
 
-export function paintSceneUni(ctx, scene) {
+export function paintSceneUni(ctx, scene, useGradient = true) {
   for (let i = 0; i < scene.ops.length; i++) {
     const op = scene.ops[i]
     switch (op.t) {
@@ -450,6 +450,14 @@ export function paintSceneUni(ctx, scene) {
         }
         break
       case 'gradCircle': {
+        if (!useGradient) {
+          // 小程序 2D 画布设置渐变填充会触发底层兼容问题，这里用实色替代
+          ctx.beginPath()
+          ctx.arc(op.x, op.y, op.r, 0, Math.PI * 2)
+          ctx.setFillStyle(op.stops[op.stops.length - 1][1])
+          ctx.fill()
+          break
+        }
         const g = ctx.createCircularGradient(op.x, op.y, op.r)
         for (let s = 0; s < op.stops.length; s++) g.addColorStop(op.stops[s][0], op.stops[s][1])
         ctx.beginPath()
@@ -477,7 +485,86 @@ export function paintSceneUni(ctx, scene) {
   }
 }
 
+// 2D 画布用属性赋值，补齐旧版 setXxx 写法，绘制逻辑与 App 端共用
+function decorateCanvas2D(ctx) {
+  if (!ctx) return ctx
+  ctx.setFillStyle = (value) => {
+    ctx.fillStyle = value
+  }
+  ctx.setStrokeStyle = (value) => {
+    ctx.strokeStyle = value
+  }
+  ctx.setLineWidth = (value) => {
+    ctx.lineWidth = value
+  }
+  ctx.setFontSize = (value) => {
+    ctx.font = value + 'px sans-serif'
+  }
+  ctx.setTextAlign = (value) => {
+    ctx.textAlign = value
+  }
+  ctx.setTextBaseline = (value) => {
+    ctx.textBaseline = value
+  }
+  ctx.setShadow = (x, y, blur, color) => {
+    ctx.shadowOffsetX = x
+    ctx.shadowOffsetY = y
+    ctx.shadowBlur = blur
+    ctx.shadowColor = color
+  }
+  return ctx
+}
+
+// 小程序：canvas 必须用 type="2d"，通过节点导出图片
+function renderToCanvas2D(scene, canvasId, component) {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const finish = (fn, value) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      fn(value)
+    }
+    // 模拟器或部分机型可能不回调，超时给出明确提示而不是一直转圈
+    const timer = setTimeout(() => finish(reject, new Error('导出超时，请重试')), 10000)
+    // 用平台原生查询，uni 包装层不保证支持 node 字段
+    const query = typeof tt !== 'undefined' ? tt.createSelectorQuery() : uni.createSelectorQuery()
+    query
+      .select('#' + canvasId)
+      .fields({ node: true, size: true })
+      .exec((res) => {
+        const item = res && res[0]
+        const node = item && item.node
+        if (!node) {
+          finish(reject, new Error('导出画布未就绪'))
+          return
+        }
+        node.width = scene.width
+        node.height = scene.height
+        const ctx = decorateCanvas2D(node.getContext('2d'))
+        paintSceneUni(ctx, scene, false)
+        const options = {
+          canvas: node,
+          x: 0,
+          y: 0,
+          width: scene.width,
+          height: scene.height,
+          destWidth: scene.width,
+          destHeight: scene.height,
+          success: (r) => finish(resolve, r.tempFilePath),
+          fail: (err) => finish(reject, err)
+        }
+        if (typeof tt !== 'undefined' && tt.canvasToTempFilePath) tt.canvasToTempFilePath(options)
+        else uni.canvasToTempFilePath(options)
+      })
+  })
+}
+
 export function renderToUniCanvas(scene, canvasId, component) {
+  // #ifdef MP
+  return renderToCanvas2D(scene, canvasId, component)
+  // #endif
+  // #ifndef MP
   return new Promise((resolve, reject) => {
     const ctx = uni.createCanvasContext(canvasId, component)
     paintSceneUni(ctx, scene)
@@ -498,11 +585,23 @@ export function renderToUniCanvas(scene, canvasId, component) {
       )
     })
   })
+  // #endif
 }
 
 export function saveToAlbum(filePath) {
   return new Promise((resolve, reject) => {
-    uni.saveImageToPhotosAlbum({ filePath, success: resolve, fail: reject })
+    const timer = setTimeout(() => reject(new Error('保存相册超时')), 10000)
+    uni.saveImageToPhotosAlbum({
+      filePath,
+      success: (res) => {
+        clearTimeout(timer)
+        resolve(res)
+      },
+      fail: (err) => {
+        clearTimeout(timer)
+        reject(err)
+      }
+    })
   })
 }
 
