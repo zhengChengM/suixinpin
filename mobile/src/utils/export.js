@@ -584,6 +584,80 @@ function renderToCanvasV1(scene, canvasId, component) {
   })
 }
 
+// 2D 画布（Canvas V2）用属性赋值，补齐场景绘制用的 setXxx 写法
+function decorateCanvas2D(ctx) {
+  ctx.setFillStyle = (v) => {
+    ctx.fillStyle = v
+  }
+  ctx.setStrokeStyle = (v) => {
+    ctx.strokeStyle = v
+  }
+  ctx.setLineWidth = (v) => {
+    ctx.lineWidth = v
+  }
+  ctx.setFontSize = (v) => {
+    ctx.font = Math.round(v) + 'px sans-serif'
+  }
+  ctx.setTextAlign = (v) => {
+    ctx.textAlign = v
+  }
+  ctx.setTextBaseline = (v) => {
+    ctx.textBaseline = v
+  }
+  ctx.setShadow = (x, y, b, c) => {
+    ctx.shadowOffsetX = x
+    ctx.shadowOffsetY = y
+    ctx.shadowBlur = b
+    ctx.shadowColor = c
+  }
+  return ctx
+}
+
+// 小程序高清导出：Canvas V2 离屏满尺寸绘制 -> toDataURL -> 写入本地文件
+// 抖音的 Canvas V2 不支持 canvasToTempFilePath，所以走 toDataURL + 文件系统
+export function renderToCanvasHD(scene, canvasId) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('导出超时，请重试')), 8000)
+    tt.createSelectorQuery()
+      .select('#' + canvasId)
+      .fields({ node: true, size: true })
+      .exec((res) => {
+        const node = res && res[0] && res[0].node
+        if (!node) {
+          clearTimeout(timer)
+          reject(new Error('导出画布未就绪'))
+          return
+        }
+        try {
+          node.width = Math.floor(scene.width)
+          node.height = Math.floor(scene.height)
+          const ctx = decorateCanvas2D(node.getContext('2d'))
+          paintSceneUni(ctx, scene, false)
+        } catch (err) {
+          clearTimeout(timer)
+          reject(err)
+          return
+        }
+        setTimeout(() => {
+          try {
+            const url = node.toDataURL('image/png')
+            const base64 = String(url).split(',')[1]
+            if (!base64) throw new Error('图片编码失败')
+            const fs = tt.getFileSystemManager()
+            const dir = (tt.env && tt.env.USER_DATA_PATH) || 'ttfile://user'
+            const filePath = dir + '/pd-export-' + Date.now() + '.png'
+            fs.writeFileSync(filePath, base64, 'base64')
+            clearTimeout(timer)
+            resolve(filePath)
+          } catch (err) {
+            clearTimeout(timer)
+            reject(err)
+          }
+        }, 120)
+      })
+  })
+}
+
 export function renderToUniCanvas(scene, canvasId, component) {
   // #ifdef MP
   return renderToCanvasV1(scene, canvasId, component)
@@ -630,8 +704,16 @@ export function saveToAlbum(filePath) {
       })
     }
     // 抖音要求先通过隐私协议授权，否则保存会直接报 privacy permission is not authorized
+    // 开发者工具可能不回调该接口，加超时兜底，超时后直接尝试保存
     if (typeof tt !== 'undefined' && typeof api.requirePrivacyAuthorize === 'function') {
-      api.requirePrivacyAuthorize({ success: save, fail: save })
+      let called = false
+      const run = () => {
+        if (called) return
+        called = true
+        save()
+      }
+      api.requirePrivacyAuthorize({ success: run, fail: run })
+      setTimeout(run, 800)
       return
     }
     save()

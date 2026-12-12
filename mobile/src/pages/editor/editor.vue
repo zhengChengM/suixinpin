@@ -14,7 +14,7 @@
       @hint="onHint"
     />
 
-    <!-- App / 小程序端导出用的离屏画布（用 Canvas V1：抖音 Canvas V2 无法导出图片） -->
+    <!-- App / 小程序端导出用的离屏画布（Canvas V1，兜底方案） -->
     <canvas
       v-if="isUniExport"
       id="pdExportCanvas"
@@ -22,6 +22,17 @@
       class="export-cv"
       :style="exportCanvasStyle"
     ></canvas>
+
+    <!-- #ifdef MP -->
+    <!-- 小程序高清导出用 Canvas V2，离屏绘制后 toDataURL 写文件 -->
+    <canvas
+      v-if="isUniExport"
+      id="pdExportCanvas2d"
+      type="2d"
+      class="export-cv"
+      :style="exportHDStyle"
+    ></canvas>
+    <!-- #endif -->
 
     <!-- 顶栏 -->
     <view class="top-wrap" :style="headerStyle">
@@ -296,6 +307,7 @@ import {
   downloadCanvas,
   exportFileName,
   renderToUniCanvas,
+  renderToCanvasHD,
   scaleScene,
   saveToAlbum
 } from '@/utils/export'
@@ -376,7 +388,9 @@ export default {
       isMp: false,
       headerTop: 0,
       exportW: 0,
-      exportH: 0
+      exportH: 0,
+      export2dW: 0,
+      export2dH: 0
     }
   },
   computed: {
@@ -386,6 +400,11 @@ export default {
     },
     headerStyle() {
       return this.isMp ? { paddingTop: this.headerTop + 'px' } : null
+    },
+    // 高清导出画布（Canvas V2）放在屏幕外，只用于离屏绘制
+    exportHDStyle() {
+      const base = 'width:' + this.export2dW + 'px;height:' + this.export2dH + 'px;'
+      return base + 'position:fixed;left:-9999px;top:0;pointer-events:none;'
     },
     exportCanvasStyle() {
       const base = 'width:' + this.exportW + 'px;height:' + this.exportH + 'px;'
@@ -776,15 +795,30 @@ export default {
           // App / 小程序端：离屏 uni canvas 绘制后保存到相册
           const base = buildScene(kind, cells, {
             title: this.title,
-            maxSize: this.isMp ? 1200 : 1600
+            maxSize: 1600
           })
-          // 小程序原生画布必须完整落在屏幕内，超出部分不会渲染（会丢掉外边界和留白）
-          const scene = this.isMp ? scaleScene(base, this.mpExportScale(base)) : base
-          this.exportW = scene.width
-          this.exportH = scene.height
-          await this.$nextTick()
-          await new Promise((resolve) => setTimeout(resolve, 150))
-          const path = await renderToUniCanvas(scene, 'pdExportCanvas', this)
+          let path = null
+          if (this.isMp) {
+            // 高清：Canvas V2 离屏满尺寸绘制后写文件（toDataURL）
+            this.export2dW = base.width
+            this.export2dH = base.height
+            await this.$nextTick()
+            await new Promise((resolve) => setTimeout(resolve, 150))
+            try {
+              path = await renderToCanvasHD(base, 'pdExportCanvas2d')
+            } catch (err) {
+              path = null
+            }
+          }
+          if (!path) {
+            // 兜底：Canvas V1 画布，必须完整处于屏幕内，按屏幕尺寸等比缩放
+            const scene = this.isMp ? scaleScene(base, this.mpExportScale(base)) : base
+            this.exportW = scene.width
+            this.exportH = scene.height
+            await this.$nextTick()
+            await new Promise((resolve) => setTimeout(resolve, 150))
+            path = await renderToUniCanvas(scene, 'pdExportCanvas', this)
+          }
           await saveToAlbum(path)
           uni.hideLoading()
           this.exportOpen = false
