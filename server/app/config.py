@@ -7,16 +7,20 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
+# 容器内的可写数据目录（SQLite 与参考图都放这里）
+DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
 
 def _build_database_url() -> str:
-    # 1) 显式配置优先
-    url = os.getenv("DATABASE_URL")
+    # 1) 显式连接串优先（抖音云控制台的环境变量会覆盖镜像内 ENV，因此空值视为未配置）
+    url = (os.getenv("DATABASE_URL") or "").strip()
     if url:
         return url
 
     # 2) 抖音云 MySQL 组件会自动注入 MYSQL_ADDRESS / MYSQL_USERNAME / MYSQL_PASSWORD
-    address = os.getenv("MYSQL_ADDRESS")
-    user = os.getenv("MYSQL_USERNAME")
+    address = (os.getenv("MYSQL_ADDRESS") or "").strip()
+    user = (os.getenv("MYSQL_USERNAME") or "").strip()
     if address and user:
         host, _, port = address.partition(":")
         db_name = os.getenv("MYSQL_DATABASE", "suixin_pindou")
@@ -25,13 +29,13 @@ def _build_database_url() -> str:
             f"@{host}:{port or '3306'}/{db_name}?charset=utf8mb4"
         )
 
-    # 3) 本地开发默认值
-    return "mysql+pymysql://root:123456@127.0.0.1:3306/suixin_pindou?charset=utf8mb4"
+    # 3) 兜底：本地 SQLite，保证零配置也能启动
+    return "sqlite:///" + (DATA_DIR / "app.db").as_posix()
 
 
 DATABASE_URL = _build_database_url()
 
-UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(BASE_DIR / "uploads")))
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR") or (DATA_DIR / "uploads"))
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 CORS_ORIGINS = [item.strip() for item in os.getenv("CORS_ORIGINS", "*").split(",") if item.strip()]
