@@ -1,8 +1,10 @@
 # 本地/单机自测：docker compose up --build
-# 线上部署请用抖音云托管，构建目录指向 server/
+# 线上部署请用抖音云托管，Dockerfile 使用仓库根目录的 Dockerfile
 services:
   api:
-    build: .
+    build:
+      context: ..
+      dockerfile: Dockerfile
     image: suixin-pindou-api:local
     ports:
       - "8000:8000"

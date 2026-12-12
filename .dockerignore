@@ -1,0 +1,13 @@
+.git
+.screenshots
+mobile/node_modules
+mobile/dist
+mobile/unpackage
+server/.venv
+server/data
+server/uploads
+server/dev.db
+**/__pycache__
+**/*.pyc
+**/.DS_Store
+server/.env
