@@ -28,3 +28,24 @@ if (JSON.stringify(config) !== before) {
 } else {
   console.log('[patch-mp-config] 配置已完整，无需修改')
 }
+
+// 打开抖音隐私协议校验，否则保存相册等隐私接口会直接失败
+const appJsonFile = path.resolve(__dirname, '../dist/build/mp-toutiao/app.json')
+if (!fs.existsSync(appJsonFile)) {
+  console.log('[patch-mp-config] 未找到 app.json，跳过隐私开关')
+  process.exit(0)
+}
+
+let appJson
+try {
+  appJson = JSON.parse(fs.readFileSync(appJsonFile, 'utf8'))
+} catch (err) {
+  console.error('[patch-mp-config] 解析 app.json 失败：' + err.message)
+  process.exit(1)
+}
+
+if (appJson.usePrivacyCheck !== true) {
+  appJson.usePrivacyCheck = true
+  fs.writeFileSync(appJsonFile, JSON.stringify(appJson))
+  console.log('[patch-mp-config] 已开启 app.json usePrivacyCheck')
+}
