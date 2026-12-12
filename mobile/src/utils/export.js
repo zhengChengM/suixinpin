@@ -147,15 +147,16 @@ function artScene(data, maxSize, cellCap = 42) {
   return { width, height, ops }
 }
 
-// 边界按「豆子所在的方块」确定：始终对齐到 10 格分块，保留点位所在的整块区域，
-// 不沿点位直接裁切，保证导出的区块完整。
+// 边界按「点位所在的整格大方块」确定：以图案自身的起点为方块原点，向外补足到 10 格整数块。
+// 这样无论点位落在坐标系的哪个位置（历史作品常以 0 为中心），导出的都是一个完整大方块，
+// 不会因为跨过绝对坐标的 0 处而多出一块空白。
 function resolveBounds(data) {
   const BLOCK = 10
-  const minX = Math.floor(data.minX / BLOCK) * BLOCK
-  const minY = Math.floor(data.minY / BLOCK) * BLOCK
-  const maxX = Math.ceil((data.minX + data.cols) / BLOCK) * BLOCK
-  const maxY = Math.ceil((data.minY + data.rows) / BLOCK) * BLOCK
-  return { minX, minY, cols: maxX - minX, rows: maxY - minY, block: true }
+  const minX = data.minX
+  const minY = data.minY
+  const cols = Math.ceil(data.cols / BLOCK) * BLOCK
+  const rows = Math.ceil(data.rows / BLOCK) * BLOCK
+  return { minX, minY, cols, rows, block: cols > BLOCK || rows > BLOCK }
 }
 
 function chartScene(data, options, maxSize, cellCap = 46) {

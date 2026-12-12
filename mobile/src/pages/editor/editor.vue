@@ -393,7 +393,7 @@ export default {
       exporting: false,
       isApp: typeof plus !== 'undefined',
       isMp: false,
-      buildTag: '20261212-19',
+      buildTag: '20261212-20',
       headerTop: 0,
       exportW: 0,
       exportH: 0,
