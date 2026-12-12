@@ -79,18 +79,9 @@ function artScene(data, maxSize, cellCap = 42) {
   }
   ops.push({ t: 'shadow', on: false })
 
-  // 描边、高光、豆孔
+  // 高光、豆孔（豆子本体只填充，不沿豆子轮廓描边）
   for (let i = 0; i < data.list.length; i++) {
     const p = pos(data.list[i])
-    ops.push({
-      t: 'circle',
-      x: p.x,
-      y: p.y,
-      r: radius,
-      c: data.list[i].hex,
-      stroke: 'rgba(20, 22, 26, 0.14)',
-      lw: Math.max(1, cell * 0.028)
-    })
     ops.push({
       t: 'gradCircle',
       x: p.x,
@@ -111,20 +102,46 @@ function artScene(data, maxSize, cellCap = 42) {
       y: p.y,
       r: hole,
       c: null,
-      stroke: 'rgba(20, 22, 26, 0.1)',
+      stroke: '#C9CDD3',
       lw: Math.max(1, cell * 0.02)
     })
   }
 
-  // 边界：沿导出范围（豆子所在格 / 分块）的外接矩形描一圈，图片外围再留白
+  // 边界：点位所在的整格大方块，用不透明方格线描出来（不沿豆子轮廓走线）
+  const frameC = '#AAB1BA'
+  const gridC = '#DCE0E5'
+  // 分块（10 格）之间的方格线，跨多块时也能看出大方格
+  const BLOCK = 10
+  for (let c = BLOCK; c < cols; c += BLOCK) {
+    ops.push({
+      t: 'line',
+      x1: pad + c * cell + 0.5,
+      y1: pad,
+      x2: pad + c * cell + 0.5,
+      y2: pad + rows * cell,
+      c: gridC,
+      lw: Math.max(1, cell * 0.02)
+    })
+  }
+  for (let r = BLOCK; r < rows; r += BLOCK) {
+    ops.push({
+      t: 'line',
+      x1: pad,
+      y1: pad + r * cell + 0.5,
+      x2: pad + cols * cell,
+      y2: pad + r * cell + 0.5,
+      c: gridC,
+      lw: Math.max(1, cell * 0.02)
+    })
+  }
   ops.push({
     t: 'strokeRect',
     x: pad + 0.5,
     y: pad + 0.5,
     w: cols * cell - 1,
     h: rows * cell - 1,
-    c: 'rgba(20, 22, 26, 0.16)',
-    lw: Math.max(1, cell * 0.04)
+    c: frameC,
+    lw: Math.max(2, cell * 0.05)
   })
 
   return { width, height, ops }
