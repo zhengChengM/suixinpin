@@ -4,10 +4,10 @@ const CLOUD_KEY = 'pd:cloud'
 const API_KEY_KEY = 'pd:apiKey'
 const TOKEN_KEY = 'pd:token'
 const DEVICE_KEY = 'pd:device'
-// 小程序端手机无法访问 127.0.0.1，必须由用户填写公网地址
+// 小程序端手机无法访问 127.0.0.1，默认走抖音云部署的线上地址
 let DEFAULT_BASE = 'http://127.0.0.1:8000'
 // #ifdef MP
-DEFAULT_BASE = ''
+DEFAULT_BASE = 'https://1mn1qxr07qk9f-env-3WhOdhTDS2.service.douyincloud.run'
 // #endif
 const TIMEOUT = 8000
 
