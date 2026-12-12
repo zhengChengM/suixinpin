@@ -2,23 +2,6 @@ const INDEX_KEY = 'pd:index'
 const DATA_PREFIX = 'pd:project:'
 const SEED_FLAG = 'pd:seeded'
 
-// #ifdef MP
-// 小程序端为「一次性」运行：所有作品只放在内存里，关闭即清空，不写入本地存储
-const memoryStore = new Map()
-const store = {
-  get(key) {
-    if (!memoryStore.has(key)) return ''
-    return JSON.parse(JSON.stringify(memoryStore.get(key)))
-  },
-  set(key, value) {
-    memoryStore.set(key, JSON.parse(JSON.stringify(value)))
-  },
-  remove(key) {
-    memoryStore.delete(key)
-  }
-}
-// #endif
-// #ifndef MP
 const store = {
   get(key) {
     try {
@@ -42,7 +25,6 @@ const store = {
     }
   }
 }
-// #endif
 
 function readIndex() {
   const raw = store.get(INDEX_KEY)
