@@ -549,7 +549,11 @@ export default {
       uni.hideLoading()
       this.syncing = false
       if (!res.ok) {
-        uni.showToast({ title: '同步失败，检查地址或访问密钥', icon: 'none', duration: 1800 })
+        uni.showModal({
+          title: '同步失败',
+          content: res.msg || '请检查服务器地址与访问密钥',
+          showCancel: false
+        })
         return
       }
       this.refresh()

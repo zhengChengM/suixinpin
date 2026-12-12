@@ -200,8 +200,9 @@ function request(path, options = {}, retried = false) {
           method: (options.method || 'GET').toUpperCase(),
           header: headers(auth),
           // callContainer 需要传对象，SDK 内部自行序列化
-          body: options.body === undefined ? undefined : options.body,
-          timeout: TIMEOUT
+          body: options.method && options.method !== 'GET' ? options.body : undefined,
+          // 抖音云容器冷启动较慢，给足超时时间
+          timeout: 20000
         },
         success: (res) => {
           let data = res && res.data

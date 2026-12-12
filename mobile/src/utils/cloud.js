@@ -13,6 +13,12 @@ function toBeads(cells) {
   return (cells || []).map((c) => [c[0], c[1], c[2]])
 }
 
+function errText(e) {
+  if (!e) return '未知错误'
+  const msg = e.errMsg || e.message || e.detail || String(e)
+  return String(msg).slice(0, 90)
+}
+
 export async function pushProject(id) {
   if (!isCloudOn() || !id) return false
   const project = getProject(id)
@@ -37,17 +43,17 @@ export async function pushProject(id) {
 }
 
 export async function pullProjects() {
-  if (!isCloudOn()) return { ok: false, count: 0, reason: 'off' }
+  if (!isCloudOn()) return { ok: false, count: 0, reason: 'off', msg: '云同步未开启' }
   try {
     await ensureToken()
   } catch (e) {
-    return { ok: false, count: 0, reason: 'auth' }
+    return { ok: false, count: 0, reason: 'auth', msg: errText(e) }
   }
   let list = []
   try {
     list = await listRemote()
   } catch (e) {
-    return { ok: false, count: 0, reason: 'network' }
+    return { ok: false, count: 0, reason: 'network', msg: errText(e) }
   }
   const localList = listProjects()
   const remoteIdMap = new Map()
