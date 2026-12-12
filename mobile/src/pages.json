@@ -1,0 +1,31 @@
+{
+  "pages": [
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "随心拼豆"
+      }
+    },
+    {
+      "path": "pages/editor/editor",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "创作",
+        "disableScroll": true,
+        "app-plus": {
+          "bounce": "none"
+        }
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "随心拼豆",
+    "navigationBarBackgroundColor": "#F3F4F6",
+    "backgroundColor": "#F3F4F6"
+  },
+  "h5": {
+    "title": "随心拼豆"
+  }
+}

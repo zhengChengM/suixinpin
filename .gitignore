@@ -1,0 +1,13 @@
+node_modules/
+dist/
+unpackage/
+__pycache__/
+*.pyc
+.env
+.venv/
+server/uploads/
+server/data/
+*.db
+*.db-journal
+.screenshots/
+.DS_Store

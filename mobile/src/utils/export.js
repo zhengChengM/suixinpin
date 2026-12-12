@@ -1,0 +1,550 @@
+// 导出渲染：成品图 / 编号图（H5 下载 PNG，App 保存到相册）
+import { BEAD_COLORS } from './palette'
+
+const FONT = '"PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
+const CODE_MAP = new Map(BEAD_COLORS.map((c) => [c.hex.toUpperCase(), c.code]))
+const NAME_MAP = new Map(BEAD_COLORS.map((c) => [c.hex.toUpperCase(), c.name]))
+
+const ART_BG = '#FAF8F4'
+
+function normalize(cells) {
+  const list = []
+  const colors = new Map()
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (let i = 0; i < cells.length; i++) {
+    const x = cells[i][0]
+    const y = cells[i][1]
+    const hex = String(cells[i][2]).toUpperCase()
+    list.push({ x, y, hex })
+    colors.set(hex, (colors.get(hex) || 0) + 1)
+    if (x < minX) minX = x
+    if (x > maxX) maxX = x
+    if (y < minY) minY = y
+    if (y > maxY) maxY = y
+  }
+  return { list, colors, minX, minY, cols: maxX - minX + 1, rows: maxY - minY + 1 }
+}
+
+function isLight(hex) {
+  const n = parseInt(hex.slice(1), 16)
+  const r = (n >> 16) & 255
+  const g = (n >> 8) & 255
+  const b = n & 255
+  return 0.299 * r + 0.587 * g + 0.114 * b > 168
+}
+
+// ---------- 场景构建（两端共用同一套布局与绘制指令） ----------
+
+function artScene(data, maxSize) {
+  // 成品图与编号图使用同一套边界：按豆子所在的分块（10 格）对齐
+  const bounds = resolveBounds(data)
+  const minX = bounds.minX
+  const minY = bounds.minY
+  const cols = bounds.cols
+  const rows = bounds.rows
+  const cell = Math.max(16, Math.min(42, Math.floor(maxSize / Math.max(cols, rows))))
+  const pad = Math.round(cell * 1.5)
+  const width = cols * cell + pad * 2
+  const height = rows * cell + pad * 2
+  const radius = cell * 0.46
+  const hole = radius * 0.27
+  const ops = [{ t: 'fill', c: ART_BG }]
+
+  // 拼豆板底纹
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      ops.push({
+        t: 'dot',
+        x: pad + c * cell + cell / 2,
+        y: pad + r * cell + cell / 2,
+        r: cell * 0.055,
+        c: 'rgba(20, 22, 26, 0.055)'
+      })
+    }
+  }
+
+  const pos = (b) => ({
+    x: pad + (b.x - minX) * cell + cell / 2,
+    y: pad + (b.y - minY) * cell + cell / 2
+  })
+
+  // 豆子本体（带投影）
+  ops.push({ t: 'shadow', on: true, blur: cell * 0.16, oy: cell * 0.07, c: 'rgba(24, 26, 30, 0.18)' })
+  for (let i = 0; i < data.list.length; i++) {
+    const p = pos(data.list[i])
+    ops.push({ t: 'circle', x: p.x, y: p.y, r: radius, c: data.list[i].hex })
+  }
+  ops.push({ t: 'shadow', on: false })
+
+  // 描边、高光、豆孔
+  for (let i = 0; i < data.list.length; i++) {
+    const p = pos(data.list[i])
+    ops.push({
+      t: 'circle',
+      x: p.x,
+      y: p.y,
+      r: radius,
+      c: data.list[i].hex,
+      stroke: 'rgba(20, 22, 26, 0.14)',
+      lw: Math.max(1, cell * 0.028)
+    })
+    ops.push({
+      t: 'gradCircle',
+      x: p.x,
+      y: p.y,
+      r: radius,
+      fx: p.x - radius * 0.35,
+      fy: p.y - radius * 0.4,
+      stops: [
+        [0, 'rgba(255, 255, 255, 0.42)'],
+        [0.55, 'rgba(255, 255, 255, 0.06)'],
+        [1, 'rgba(0, 0, 0, 0.06)']
+      ]
+    })
+    ops.push({ t: 'dot', x: p.x, y: p.y, r: hole, c: ART_BG })
+    ops.push({
+      t: 'circle',
+      x: p.x,
+      y: p.y,
+      r: hole,
+      c: null,
+      stroke: 'rgba(20, 22, 26, 0.1)',
+      lw: Math.max(1, cell * 0.02)
+    })
+  }
+
+  // 边界：沿导出范围（豆子所在格 / 分块）的外接矩形描一圈，图片外围再留白
+  ops.push({
+    t: 'strokeRect',
+    x: pad + 0.5,
+    y: pad + 0.5,
+    w: cols * cell - 1,
+    h: rows * cell - 1,
+    c: 'rgba(20, 22, 26, 0.16)',
+    lw: Math.max(1, cell * 0.04)
+  })
+
+  return { width, height, ops }
+}
+
+// 边界按「豆子所在的方块」确定：大图对齐到 10 格分块，小图对齐到整格
+function resolveBounds(data) {
+  const BLOCK = 10
+  const needBlock = data.cols > 24 || data.rows > 24
+  if (!needBlock) {
+    return { minX: data.minX, minY: data.minY, cols: data.cols, rows: data.rows, block: false }
+  }
+  const minX = Math.floor(data.minX / BLOCK) * BLOCK
+  const minY = Math.floor(data.minY / BLOCK) * BLOCK
+  const maxX = Math.ceil((data.minX + data.cols) / BLOCK) * BLOCK
+  const maxY = Math.ceil((data.minY + data.rows) / BLOCK) * BLOCK
+  return { minX, minY, cols: maxX - minX, rows: maxY - minY, block: true }
+}
+
+function chartScene(data, options, maxSize) {
+  // 导出边界不紧贴豆子，而是扩展到豆子所在的分块边界，保证区块完整
+  const bounds = resolveBounds(data)
+  const minX = bounds.minX
+  const minY = bounds.minY
+  const cols = bounds.cols
+  const rows = bounds.rows
+  const cell = Math.max(22, Math.min(46, Math.floor(maxSize / Math.max(cols, rows))))
+  const pad = Math.round(cell * 1.1)
+  // 左侧留出标尺行号，顶部留出列号与分块字母
+  const gutter = Math.round(cell * 1.05)
+  const rulerTop = Math.round(cell * 1.15)
+  const gridW = cols * cell
+  const gridH = rows * cell
+  const gridX = pad + gutter
+  const BLOCK = 10
+  const showBlock = bounds.block
+
+  const codes = Array.from(data.colors.keys()).sort((a, b) =>
+    (CODE_MAP.get(a) || '').localeCompare(CODE_MAP.get(b) || '')
+  )
+
+  const contentW = Math.max(gridW + gutter, 600)
+  const width = contentW + pad * 2
+  const headerH = Math.round(cell * 1.8)
+  const legendCols = 3
+  const legendTitleH = 40
+  const legendItemH = 30
+  const legendRows = Math.ceil(codes.length / legendCols)
+
+  const gridTop = pad + headerH + rulerTop
+  const legendTop = gridTop + gridH + Math.round(cell * 1.2)
+  const height = legendTop + legendTitleH + legendRows * legendItemH + pad
+
+  const ops = [{ t: 'fill', c: '#FFFFFF' }]
+
+  // 标题
+  ops.push({ t: 'text', x: pad, y: pad + cell * 0.5, text: options.title || '未命名作品', size: Math.round(cell * 0.62), weight: 700, color: '#1F2124' })
+  ops.push({
+    t: 'text',
+    x: pad,
+    y: pad + cell * 1.12,
+    text: `编号图纸 · 共 ${data.list.length} 颗豆子 · ${cols} × ${rows} 格${
+      showBlock ? `（按 ${BLOCK} 格分块）` : ''
+    }`,
+    size: Math.round(cell * 0.34),
+    weight: 400,
+    color: '#6B7280'
+  })
+
+  // 格子与色号
+  for (let i = 0; i < data.list.length; i++) {
+    const b = data.list[i]
+    const x = gridX + (b.x - minX) * cell
+    const y = gridTop + (b.y - minY) * cell
+    ops.push({ t: 'rect', x, y, w: cell, h: cell, c: b.hex })
+    const code = CODE_MAP.get(b.hex)
+    if (!code) continue
+    ops.push({
+      t: 'text',
+      x: x + cell / 2,
+      y: y + cell / 2 + cell * 0.015,
+      text: code,
+      size: Math.round(cell * 0.29),
+      weight: 600,
+      color: isLight(b.hex) ? '#1F2124' : '#FFFFFF',
+      align: 'center'
+    })
+  }
+
+  // 网格线
+  const lineC = 'rgba(24, 26, 30, 0.16)'
+  for (let c = 0; c <= cols; c++) {
+    const x = gridX + c * cell + 0.5
+    ops.push({ t: 'line', x1: x, y1: gridTop, x2: x, y2: gridTop + gridH, c: lineC, lw: 1 })
+  }
+  for (let r = 0; r <= rows; r++) {
+    const y = gridTop + r * cell + 0.5
+    ops.push({ t: 'line', x1: gridX, y1: y, x2: gridX + gridW, y2: y, c: lineC, lw: 1 })
+  }
+  ops.push({ t: 'strokeRect', x: gridX, y: gridTop, w: gridW, h: gridH, c: 'rgba(24, 26, 30, 0.4)', lw: 1.5 })
+
+  // 坐标标尺：每 5 格标号，方便按坐标找位置
+  const rulerC = '#8A929B'
+  const rulerSize = Math.round(cell * 0.3)
+  for (let c = 5; c <= cols; c += 5) {
+    ops.push({
+      t: 'text',
+      x: gridX + c * cell,
+      y: gridTop - rulerTop * 0.22,
+      text: String(c),
+      size: rulerSize,
+      weight: 600,
+      color: rulerC,
+      align: 'center'
+    })
+  }
+  for (let r = 5; r <= rows; r += 5) {
+    ops.push({
+      t: 'text',
+      x: gridX - Math.round(cell * 0.18),
+      y: gridTop + r * cell,
+      text: String(r),
+      size: rulerSize,
+      weight: 600,
+      color: rulerC,
+      align: 'right'
+    })
+  }
+
+  // 分块：每 10 格加粗分隔，并给区块编号（A1、B2 ...）
+  if (showBlock) {
+    const blockC = 'rgba(24, 26, 30, 0.5)'
+    for (let c = BLOCK; c < cols; c += BLOCK) {
+      const x = gridX + c * cell + 0.5
+      ops.push({ t: 'line', x1: x, y1: gridTop, x2: x, y2: gridTop + gridH, c: blockC, lw: 2 })
+    }
+    for (let r = BLOCK; r < rows; r += BLOCK) {
+      const y = gridTop + r * cell + 0.5
+      ops.push({ t: 'line', x1: gridX, y1: y, x2: gridX + gridW, y2: y, c: blockC, lw: 2 })
+    }
+    const blockFont = Math.round(cell * 0.34)
+    for (let bx = 0; bx * BLOCK < cols; bx++) {
+      const x = gridX + bx * BLOCK * cell + cell * 0.1
+      ops.push({
+        t: 'text',
+        x: x,
+        y: gridTop - rulerTop * 0.72,
+        text: String.fromCharCode(65 + (bx % 26)) + (bx >= 26 ? bx + 1 : ''),
+        size: blockFont,
+        weight: 700,
+        color: '#FF6A3D'
+      })
+    }
+    for (let by = 0; by * BLOCK < rows; by++) {
+      const y = gridTop + by * BLOCK * cell + cell * 0.1
+      ops.push({
+        t: 'text',
+        x: pad + Math.round(cell * 0.08),
+        y: y + cell * 0.34,
+        text: String(by + 1),
+        size: blockFont,
+        weight: 700,
+        color: '#FF6A3D'
+      })
+    }
+  }
+
+  // 色号对照
+  ops.push({ t: 'text', x: pad, y: legendTop + 12, text: `色号对照（${codes.length} 色）`, size: Math.round(cell * 0.36), weight: 700, color: '#1F2124' })
+  const colW = Math.min(200, contentW / legendCols)
+  const itemFont = Math.round(cell * 0.3)
+  const chip = Math.round(cell * 0.4)
+  for (let i = 0; i < codes.length; i++) {
+    const hex = codes[i]
+    const x = pad + (i % legendCols) * colW
+    const y = legendTop + legendTitleH + Math.floor(i / legendCols) * legendItemH
+    ops.push({ t: 'rect', x, y: y - chip / 2, w: chip, h: chip, c: hex })
+    ops.push({ t: 'strokeRect', x: x + 0.5, y: y - chip / 2 + 0.5, w: chip - 1, h: chip - 1, c: 'rgba(24, 26, 30, 0.18)', lw: 1 })
+    ops.push({ t: 'text', x: x + chip + 8, y, text: CODE_MAP.get(hex) || '', size: itemFont, weight: 700, color: '#1F2124' })
+    ops.push({
+      t: 'text',
+      x: x + chip + 8 + itemFont * 3.3,
+      y,
+      text: `${NAME_MAP.get(hex) || ''} ×${data.colors.get(hex)}`,
+      size: itemFont,
+      weight: 400,
+      color: '#5C636B'
+    })
+  }
+
+  return { width, height, ops }
+}
+
+export function buildScene(kind, cells, options = {}) {
+  if (!cells || !cells.length) return null
+  const data = normalize(cells)
+  const maxSize = options.maxSize || 3600
+  return kind === 'art' ? artScene(data, maxSize) : chartScene(data, options, maxSize)
+}
+
+// ---------- H5：DOM canvas ----------
+
+export function paintSceneDom(scene) {
+  if (typeof document === 'undefined' || !scene) return null
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(scene.width)
+  canvas.height = Math.round(scene.height)
+  const ctx = canvas.getContext('2d')
+  ctx.textBaseline = 'middle'
+
+  for (let i = 0; i < scene.ops.length; i++) {
+    const op = scene.ops[i]
+    switch (op.t) {
+      case 'fill':
+        ctx.fillStyle = op.c
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        break
+      case 'rect':
+        ctx.fillStyle = op.c
+        ctx.fillRect(op.x, op.y, op.w, op.h)
+        break
+      case 'strokeRect':
+        ctx.strokeStyle = op.c
+        ctx.lineWidth = op.lw || 1
+        ctx.strokeRect(op.x, op.y, op.w, op.h)
+        break
+      case 'line':
+        ctx.beginPath()
+        ctx.moveTo(op.x1, op.y1)
+        ctx.lineTo(op.x2, op.y2)
+        ctx.strokeStyle = op.c
+        ctx.lineWidth = op.lw || 1
+        ctx.stroke()
+        break
+      case 'dot':
+        ctx.beginPath()
+        ctx.arc(op.x, op.y, op.r, 0, Math.PI * 2)
+        ctx.fillStyle = op.c
+        ctx.fill()
+        break
+      case 'circle':
+        ctx.beginPath()
+        ctx.arc(op.x, op.y, op.r, 0, Math.PI * 2)
+        if (op.c) {
+          ctx.fillStyle = op.c
+          ctx.fill()
+        }
+        if (op.stroke) {
+          ctx.strokeStyle = op.stroke
+          ctx.lineWidth = op.lw || 1
+          ctx.stroke()
+        }
+        break
+      case 'gradCircle': {
+        const g = ctx.createRadialGradient(op.fx, op.fy, op.r * 0.1, op.x, op.y, op.r * 0.98)
+        for (let s = 0; s < op.stops.length; s++) g.addColorStop(op.stops[s][0], op.stops[s][1])
+        ctx.beginPath()
+        ctx.arc(op.x, op.y, op.r, 0, Math.PI * 2)
+        ctx.fillStyle = g
+        ctx.fill()
+        break
+      }
+      case 'shadow':
+        ctx.shadowColor = op.on ? op.c : 'transparent'
+        ctx.shadowBlur = op.on ? op.blur : 0
+        ctx.shadowOffsetY = op.on ? op.oy : 0
+        break
+      case 'text':
+        ctx.font = `${op.weight || 400} ${op.size}px ${FONT}`
+        ctx.fillStyle = op.color
+        ctx.textAlign = op.align || 'left'
+        ctx.fillText(op.text, op.x, op.y)
+        break
+    }
+  }
+  return canvas
+}
+
+// ---------- App：uni canvas ----------
+
+export function paintSceneUni(ctx, scene) {
+  for (let i = 0; i < scene.ops.length; i++) {
+    const op = scene.ops[i]
+    switch (op.t) {
+      case 'fill':
+        ctx.setFillStyle(op.c)
+        ctx.fillRect(0, 0, scene.width, scene.height)
+        break
+      case 'rect':
+        ctx.setFillStyle(op.c)
+        ctx.fillRect(op.x, op.y, op.w, op.h)
+        break
+      case 'strokeRect':
+        ctx.setStrokeStyle(op.c)
+        ctx.setLineWidth(op.lw || 1)
+        ctx.strokeRect(op.x, op.y, op.w, op.h)
+        break
+      case 'line':
+        ctx.beginPath()
+        ctx.moveTo(op.x1, op.y1)
+        ctx.lineTo(op.x2, op.y2)
+        ctx.setStrokeStyle(op.c)
+        ctx.setLineWidth(op.lw || 1)
+        ctx.stroke()
+        break
+      case 'dot':
+        ctx.beginPath()
+        ctx.arc(op.x, op.y, op.r, 0, Math.PI * 2)
+        ctx.setFillStyle(op.c)
+        ctx.fill()
+        break
+      case 'circle':
+        ctx.beginPath()
+        ctx.arc(op.x, op.y, op.r, 0, Math.PI * 2)
+        if (op.c) {
+          ctx.setFillStyle(op.c)
+          ctx.fill()
+        }
+        if (op.stroke) {
+          ctx.setStrokeStyle(op.stroke)
+          ctx.setLineWidth(op.lw || 1)
+          ctx.stroke()
+        }
+        break
+      case 'gradCircle': {
+        const g = ctx.createCircularGradient(op.x, op.y, op.r)
+        for (let s = 0; s < op.stops.length; s++) g.addColorStop(op.stops[s][0], op.stops[s][1])
+        ctx.beginPath()
+        ctx.arc(op.x, op.y, op.r, 0, Math.PI * 2)
+        ctx.setFillStyle(g)
+        ctx.fill()
+        break
+      }
+      case 'shadow':
+        if (op.on) ctx.setShadow(0, op.oy, op.blur, op.c)
+        else ctx.setShadow(0, 0, 0, 'rgba(0, 0, 0, 0)')
+        break
+      case 'text':
+        ctx.setTextAlign(op.align || 'left')
+        ctx.setTextBaseline('middle')
+        ctx.setFillStyle(op.color)
+        ctx.setFontSize(op.size)
+        ctx.fillText(op.text, op.x, op.y)
+        // App 端 canvas 不支持字重，用轻微错位描两次模拟加粗
+        if ((op.weight || 400) >= 600) {
+          ctx.fillText(op.text, op.x + Math.max(0.4, op.size * 0.035), op.y)
+        }
+        break
+    }
+  }
+}
+
+export function renderToUniCanvas(scene, canvasId, component) {
+  return new Promise((resolve, reject) => {
+    const ctx = uni.createCanvasContext(canvasId, component)
+    paintSceneUni(ctx, scene)
+    ctx.draw(false, () => {
+      uni.canvasToTempFilePath(
+        {
+          canvasId,
+          x: 0,
+          y: 0,
+          width: scene.width,
+          height: scene.height,
+          destWidth: scene.width,
+          destHeight: scene.height,
+          success: (res) => resolve(res.tempFilePath),
+          fail: reject
+        },
+        component
+      )
+    })
+  })
+}
+
+export function saveToAlbum(filePath) {
+  return new Promise((resolve, reject) => {
+    uni.saveImageToPhotosAlbum({ filePath, success: resolve, fail: reject })
+  })
+}
+
+// ---------- 文件名与 H5 下载 ----------
+
+export function exportFileName(kind, title) {
+  const safe = String(title || '未命名作品').replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 40)
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`
+  return `${safe}-${kind}-${stamp}.png`
+}
+
+export function downloadCanvas(canvas, filename) {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined' || !canvas) {
+      resolve(false)
+      return
+    }
+    const save = (url) => {
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      a.style.display = 'none'
+      document.body.appendChild(a)
+      a.click()
+      setTimeout(() => {
+        a.remove()
+        if (url.indexOf('blob:') === 0) URL.revokeObjectURL(url)
+      }, 2000)
+      resolve(true)
+    }
+    if (canvas.toBlob) {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          resolve(false)
+          return
+        }
+        save(URL.createObjectURL(blob))
+      }, 'image/png')
+    } else {
+      save(canvas.toDataURL('image/png'))
+    }
+  })
+}

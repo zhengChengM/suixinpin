@@ -1,0 +1,20 @@
+# 本地/单机自测：docker compose up --build
+# 线上部署请用抖音云托管，构建目录指向 server/
+services:
+  api:
+    build: .
+    image: suixin-pindou-api:local
+    ports:
+      - "8000:8000"
+    environment:
+      PORT: "8000"
+      # 不配 DATABASE_URL 时使用容器内 SQLite；生产请换成云数据库 MySQL
+      DATABASE_URL: "sqlite:////opt/application/data/app.db"
+      UPLOAD_DIR: "/opt/application/data/uploads"
+      CORS_ORIGINS: "*"
+    volumes:
+      - pindou-data:/opt/application/data
+    restart: unless-stopped
+
+volumes:
+  pindou-data:
