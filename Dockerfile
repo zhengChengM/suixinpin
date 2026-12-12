@@ -15,8 +15,8 @@ ENV PYTHONUNBUFFERED=1 \
 
 COPY server/requirements.txt ./
 
-# 国内构建默认走镜像源，可用 --build-arg PIP_INDEX_URL=... 覆盖
-ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+# 国内构建默认走镜像源（与平台模板一致），可用 --build-arg PIP_INDEX_URL=... 覆盖
+ARG PIP_INDEX_URL=https://pypi.mirrors.ustc.edu.cn/simple
 ENV PIP_INDEX_URL=${PIP_INDEX_URL} \
     PIP_TIMEOUT=120
 
