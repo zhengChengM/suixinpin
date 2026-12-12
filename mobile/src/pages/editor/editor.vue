@@ -1637,6 +1637,7 @@ export default {
   opacity: 0;
   transition: opacity 0.3s ease, transform 0.3s ease;
   pointer-events: none;
+  white-space: nowrap;
 }
 
 .hint.is-show {
@@ -1648,5 +1649,6 @@ export default {
   font-size: 10.5px;
   color: #ffffff;
   letter-spacing: 0.3px;
+  white-space: nowrap;
 }
 </style>
