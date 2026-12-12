@@ -799,15 +799,18 @@ export default {
             maxSize: 1600
           })
           let path = null
+          let tag = ''
           if (this.isMp) {
-            // 高清：Canvas V2 离屏满尺寸绘制后写文件（toDataURL）
-            const hd = upscaleScene(base, 1200, 2400)
+            // 高清：Canvas V2 离屏满尺寸绘制后写文件
+            const hd = upscaleScene(base, 1200, 1600)
             this.export2dW = hd.width
             this.export2dH = hd.height
             await this.$nextTick()
             await new Promise((resolve) => setTimeout(resolve, 150))
             try {
-              path = await renderToCanvasHD(hd, 'pdExportCanvas2d')
+              const hdRes = await renderToCanvasHD(hd, 'pdExportCanvas2d')
+              path = hdRes.path
+              tag = '高清 ' + hdRes.width + '×' + hdRes.height
             } catch (err) {
               console.error('[export-fallback] ' + (err && (err.errMsg || err.message)))
               path = null
@@ -821,11 +824,12 @@ export default {
             await this.$nextTick()
             await new Promise((resolve) => setTimeout(resolve, 150))
             path = await renderToUniCanvas(scene, 'pdExportCanvas', this)
+            tag = '兼容 ' + Math.round(scene.width) + '×' + Math.round(scene.height)
           }
           await saveToAlbum(path)
           uni.hideLoading()
           this.exportOpen = false
-          uni.showToast({ title: '已保存到相册', icon: 'none', duration: 1600 })
+          uni.showToast({ title: '已保存 ' + tag, icon: 'none', duration: 1800 })
         } else {
           // H5：离屏 DOM canvas 生成后触发下载
           const scene = buildScene(kind, cells, { title: this.title, maxSize: 3600 })

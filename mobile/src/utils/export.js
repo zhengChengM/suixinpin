@@ -624,15 +624,129 @@ function decorateCanvas2D(ctx) {
   return ctx
 }
 
-// 小程序高清导出：Canvas V2 离屏满尺寸绘制 -> toDataURL -> 写入本地文件
-// 抖音的 Canvas V2 不支持 canvasToTempFilePath，所以走 toDataURL + 文件系统
+// ---------- 自绘 PNG 编码（toDataURL 不可用时兜底） ----------
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256)
+  for (let n = 0; n < 256; n++) {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    t[n] = c >>> 0
+  }
+  return t
+})()
+
+function crc32(bytes) {
+  let c = 0xffffffff
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8)
+  return (c ^ 0xffffffff) >>> 0
+}
+
+function adler32(bytes) {
+  let a = 1
+  let b = 0
+  for (let i = 0; i < bytes.length; i++) {
+    a = (a + bytes[i]) % 65521
+    b = (b + a) % 65521
+  }
+  return ((b << 16) | a) >>> 0
+}
+
+function pngChunk(type, data) {
+  const out = new Uint8Array(12 + data.length)
+  const dv = new DataView(out.buffer)
+  dv.setUint32(0, data.length)
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i)
+  out.set(data, 8)
+  const body = out.subarray(4, 8 + data.length)
+  dv.setUint32(8 + data.length, crc32(body))
+  return out
+}
+
+// 用 zlib 的 stored 块（不压缩）编码 PNG，体积较大但实现简单、不依赖平台 API
+function encodePNG(rgba, width, height) {
+  const rowLen = width * 4
+  const raw = new Uint8Array((rowLen + 1) * height)
+  for (let y = 0; y < height; y++) {
+    raw[y * (rowLen + 1)] = 0
+    raw.set(rgba.subarray(y * rowLen, (y + 1) * rowLen), y * (rowLen + 1) + 1)
+  }
+  const blockMax = 65535
+  const blocks = Math.max(1, Math.ceil(raw.length / blockMax))
+  const z = new Uint8Array(2 + blocks * 5 + raw.length + 4)
+  let p = 0
+  z[p++] = 0x78
+  z[p++] = 0x01
+  for (let i = 0; i < blocks; i++) {
+    const off = i * blockMax
+    const len = Math.min(blockMax, raw.length - off)
+    z[p++] = i === blocks - 1 ? 1 : 0
+    z[p++] = len & 255
+    z[p++] = (len >>> 8) & 255
+    const nlen = ~len & 0xffff
+    z[p++] = nlen & 255
+    z[p++] = (nlen >>> 8) & 255
+    z.set(raw.subarray(off, off + len), p)
+    p += len
+  }
+  const ad = adler32(raw)
+  z[p++] = (ad >>> 24) & 255
+  z[p++] = (ad >>> 16) & 255
+  z[p++] = (ad >>> 8) & 255
+  z[p++] = ad & 255
+
+  const ihdr = new Uint8Array(13)
+  const hdv = new DataView(ihdr.buffer)
+  hdv.setUint32(0, width)
+  hdv.setUint32(4, height)
+  ihdr[8] = 8
+  ihdr[9] = 6
+  const parts = [
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', z),
+    pngChunk('IEND', new Uint8Array(0))
+  ]
+  let total = 0
+  for (let i = 0; i < parts.length; i++) total += parts[i].length
+  const out = new Uint8Array(total)
+  let off = 0
+  for (let i = 0; i < parts.length; i++) {
+    out.set(parts[i], off)
+    off += parts[i].length
+  }
+  return out
+}
+
+function bytesToBase64(bytes) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  const len = bytes.length
+  let out = ''
+  let i = 0
+  for (; i + 2 < len; i += 3) {
+    const n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2]
+    out += chars[(n >>> 18) & 63] + chars[(n >>> 12) & 63] + chars[(n >>> 6) & 63] + chars[n & 63]
+  }
+  const rem = len - i
+  if (rem === 1) {
+    const n = bytes[i] << 16
+    out += chars[(n >>> 18) & 63] + chars[(n >>> 12) & 63] + '=='
+  } else if (rem === 2) {
+    const n = (bytes[i] << 16) | (bytes[i + 1] << 8)
+    out += chars[(n >>> 18) & 63] + chars[(n >>> 12) & 63] + chars[(n >>> 6) & 63] + '='
+  }
+  return out
+}
+
+// 小程序高清导出：Canvas V2 离屏满尺寸绘制 -> 取图片数据 -> 写入本地文件
+// 抖音 Canvas V2 不支持 canvasToTempFilePath，优先 toDataURL，不可用时用 getImageData 自行编码 PNG
 export function renderToCanvasHD(scene, canvasId) {
   return new Promise((resolve, reject) => {
     const fail = (err) => {
       console.error('[export-hd] ' + (err && (err.errMsg || err.message || err)))
       reject(err instanceof Error ? err : new Error(String(err)))
     }
-    const timer = setTimeout(() => fail(new Error('导出超时，请重试')), 8000)
+    const timer = setTimeout(() => fail(new Error('导出超时，请重试')), 20000)
     tt.createSelectorQuery()
       .select('#' + canvasId)
       .fields({ node: true, size: true })
@@ -643,10 +757,11 @@ export function renderToCanvasHD(scene, canvasId) {
           fail(new Error('导出画布未就绪'))
           return
         }
+        let ctx = null
         try {
           node.width = Math.floor(scene.width)
           node.height = Math.floor(scene.height)
-          const ctx = decorateCanvas2D(node.getContext('2d'))
+          ctx = decorateCanvas2D(node.getContext('2d'))
           paintSceneUni(ctx, scene, false)
         } catch (err) {
           clearTimeout(timer)
@@ -654,16 +769,28 @@ export function renderToCanvasHD(scene, canvasId) {
           return
         }
         setTimeout(() => {
+          const w = Math.floor(scene.width)
+          const h = Math.floor(scene.height)
           try {
-            const url = node.toDataURL('image/png')
-            const base64 = String(url).split(',')[1]
-            if (!base64) throw new Error('图片编码失败')
+            let base64 = ''
+            let method = 'toDataURL'
+            try {
+              const url = node.toDataURL('image/png')
+              base64 = String(url || '').split(',')[1] || ''
+            } catch (err) {
+              base64 = ''
+            }
+            if (!base64) {
+              const img = ctx.getImageData(0, 0, w, h)
+              base64 = bytesToBase64(encodePNG(img.data, w, h))
+              method = 'getImageData'
+            }
             const fs = tt.getFileSystemManager()
             const dir = (tt.env && tt.env.USER_DATA_PATH) || 'ttfile://user'
             const filePath = dir + '/pd-export-' + Date.now() + '.png'
             fs.writeFileSync(filePath, base64, 'base64')
             clearTimeout(timer)
-            resolve(filePath)
+            resolve({ path: filePath, method, width: w, height: h })
           } catch (err) {
             clearTimeout(timer)
             fail(err)
