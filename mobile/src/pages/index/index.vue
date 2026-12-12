@@ -389,11 +389,35 @@ export default {
         success: (res) => {
           const label = items[res.tapIndex]
           if (label === '开启云同步') {
-            setCloudOn(true)
-            this.cloudOn = true
+            if (!getApiBase()) {
+              uni.showModal({
+                title: '还没设置服务器地址',
+                content: '手机的 127.0.0.1 指向手机自己，需要填写后端的公网地址（https 域名）。',
+                confirmText: '去设置',
+                success: (r) => {
+                  if (r.confirm) this.editApiBase()
+                }
+              })
+              return
+            }
             ensureToken()
-              .then(() => uni.showToast({ title: '已开启，作品会自动备份', icon: 'none', duration: 1500 }))
-              .catch(() => uni.showToast({ title: '已开启，但登录失败，请检查地址与密钥', icon: 'none', duration: 2200 }))
+              .then(() => {
+                setCloudOn(true)
+                this.cloudOn = true
+                uni.showToast({ title: '已开启，作品会自动备份', icon: 'none', duration: 1500 })
+              })
+              .catch((err) => {
+                setCloudOn(false)
+                this.cloudOn = false
+                const msg = (err && (err.errMsg || err.message)) || ''
+                uni.showModal({
+                  title: '云同步未开启',
+                  content: msg
+                    ? '登录失败：' + String(msg).slice(0, 60)
+                    : '登录失败，请先设置服务器地址与访问密钥',
+                  showCancel: false
+                })
+              })
           } else if (label === '关闭云同步') {
             setCloudOn(false)
             this.cloudOn = false
@@ -432,7 +456,12 @@ export default {
       this.inputMode = 'base'
       this.inputTitle = '服务器地址'
       this.inputValue = getApiBase()
+      // #ifdef MP
+      this.inputPlaceholder = 'https://你的服务域名（不要用 127.0.0.1）'
+      // #endif
+      // #ifndef MP
       this.inputPlaceholder = 'http://127.0.0.1:8000'
+      // #endif
       this.inputOpen = true
     },
 

@@ -4,7 +4,11 @@ const CLOUD_KEY = 'pd:cloud'
 const API_KEY_KEY = 'pd:apiKey'
 const TOKEN_KEY = 'pd:token'
 const DEVICE_KEY = 'pd:device'
-const DEFAULT_BASE = 'http://127.0.0.1:8000'
+// 小程序端手机无法访问 127.0.0.1，必须由用户填写公网地址
+let DEFAULT_BASE = 'http://127.0.0.1:8000'
+// #ifdef MP
+DEFAULT_BASE = ''
+// #endif
 const TIMEOUT = 8000
 
 export function getApiBase() {
@@ -27,7 +31,8 @@ export function setApiBase(url) {
 
 export function isCloudOn() {
   try {
-    return !!uni.getStorageSync(CLOUD_KEY)
+    // 只有配置了服务器地址才算真正开启
+    return !!uni.getStorageSync(CLOUD_KEY) && !!getApiBase()
   } catch (e) {
     return false
   }
