@@ -79,9 +79,18 @@ function artScene(data, maxSize, cellCap = 42) {
   }
   ops.push({ t: 'shadow', on: false })
 
-  // 高光、豆孔（豆子本体只填充，不沿豆子轮廓描边）
+  // 描边、高光、豆孔
   for (let i = 0; i < data.list.length; i++) {
     const p = pos(data.list[i])
+    ops.push({
+      t: 'circle',
+      x: p.x,
+      y: p.y,
+      r: radius,
+      c: data.list[i].hex,
+      stroke: 'rgba(20, 22, 26, 0.14)',
+      lw: Math.max(1, cell * 0.028)
+    })
     ops.push({
       t: 'gradCircle',
       x: p.x,
@@ -102,61 +111,34 @@ function artScene(data, maxSize, cellCap = 42) {
       y: p.y,
       r: hole,
       c: null,
-      stroke: '#C9CDD3',
+      stroke: 'rgba(20, 22, 26, 0.1)',
       lw: Math.max(1, cell * 0.02)
     })
   }
 
-  // 边界：点位所在的整格大方块，用不透明方格线描出来（不沿豆子轮廓走线）
-  const frameC = '#AAB1BA'
-  const gridC = '#DCE0E5'
-  // 分块（10 格）之间的方格线，跨多块时也能看出大方格
-  const BLOCK = 10
-  for (let c = BLOCK; c < cols; c += BLOCK) {
-    ops.push({
-      t: 'line',
-      x1: pad + c * cell + 0.5,
-      y1: pad,
-      x2: pad + c * cell + 0.5,
-      y2: pad + rows * cell,
-      c: gridC,
-      lw: Math.max(1, cell * 0.02)
-    })
-  }
-  for (let r = BLOCK; r < rows; r += BLOCK) {
-    ops.push({
-      t: 'line',
-      x1: pad,
-      y1: pad + r * cell + 0.5,
-      x2: pad + cols * cell,
-      y2: pad + r * cell + 0.5,
-      c: gridC,
-      lw: Math.max(1, cell * 0.02)
-    })
-  }
+  // 边界走格子的边线：整块大方格（点位所在的格子范围）完整保留，不贴豆子轮廓裁切
   ops.push({
     t: 'strokeRect',
-    x: pad + 0.5,
-    y: pad + 0.5,
-    w: cols * cell - 1,
-    h: rows * cell - 1,
-    c: frameC,
-    lw: Math.max(2, cell * 0.05)
+    x: pad,
+    y: pad,
+    w: cols * cell,
+    h: rows * cell,
+    c: '#9AA2AB',
+    lw: Math.max(2, cell * 0.04)
   })
 
   return { width, height, ops }
 }
 
-// 边界按「点位所在的整格大方块」确定：以图案自身的起点为方块原点，向外补足到 10 格整数块。
-// 这样无论点位落在坐标系的哪个位置（历史作品常以 0 为中心），导出的都是一个完整大方块，
-// 不会因为跨过绝对坐标的 0 处而多出一块空白。
+// 边界按「豆子所在的方块」确定：始终对齐到 10 格分块，保留点位所在的整块区域，
+// 不沿点位直接裁切，保证导出的区块完整。
 function resolveBounds(data) {
   const BLOCK = 10
-  const minX = data.minX
-  const minY = data.minY
-  const cols = Math.ceil(data.cols / BLOCK) * BLOCK
-  const rows = Math.ceil(data.rows / BLOCK) * BLOCK
-  return { minX, minY, cols, rows, block: cols > BLOCK || rows > BLOCK }
+  const minX = Math.floor(data.minX / BLOCK) * BLOCK
+  const minY = Math.floor(data.minY / BLOCK) * BLOCK
+  const maxX = Math.ceil((data.minX + data.cols) / BLOCK) * BLOCK
+  const maxY = Math.ceil((data.minY + data.rows) / BLOCK) * BLOCK
+  return { minX, minY, cols: maxX - minX, rows: maxY - minY, block: true }
 }
 
 function chartScene(data, options, maxSize, cellCap = 46) {
