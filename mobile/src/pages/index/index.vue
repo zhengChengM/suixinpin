@@ -138,9 +138,13 @@
         <text class="empty-desc">{{ emptyDesc }}</text>
       </view>
 
-      <view v-if="trashMode && shownList.length" class="trash-clear" @tap="confirmEmptyTrash">
+      <view v-if="trashMode" class="trash-clear" :class="{ 'is-dim': !shownList.length }" @tap="confirmEmptyTrash">
         <view class="ico ico-trash" style="width: 14px; height: 14px"></view>
         <text class="trash-clear-txt">一键清空回收站（{{ trashList.length }}）</text>
+      </view>
+
+      <view class="build-tag">
+        <text class="build-tag-txt">随心拼豆 · 构建 {{ buildTag }}</text>
       </view>
 
       <view class="foot-space" :class="{ 'is-select': selectMode }"></view>
@@ -214,6 +218,7 @@ export default {
       isMp: false,
       selectMode: false,
       picked: [],
+      buildTag: '20261212-25',
       headerTop: 0,
       inputOpen: false,
       inputMode: 'rename',
@@ -837,6 +842,22 @@ export default {
   font-size: 12.5px;
   font-weight: 600;
   color: #e2552a;
+}
+
+.trash-clear.is-dim {
+  opacity: 0.45;
+}
+
+.build-tag {
+  padding: 18px 0 0;
+  display: flex;
+  justify-content: center;
+}
+
+.build-tag-txt {
+  font-size: 10px;
+  color: var(--text-3);
+  letter-spacing: 0.2px;
 }
 
 .search-box {

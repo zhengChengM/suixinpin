@@ -63,17 +63,27 @@ export async function pullProjects() {
   }
   // 回收站里的作品也要参与匹配：本地已经删掉的，再次拉取时不能又跑出来一份
   const trashedRemote = new Set()
+  const trashedTitles = new Set()
   const all = listAllIndex()
   for (let i = 0; i < all.length; i++) {
     const meta = all[i]
-    if (meta && meta.deletedAt && meta.remoteId) trashedRemote.add(String(meta.remoteId))
+    if (!meta || !meta.deletedAt) continue
+    if (meta.remoteId) trashedRemote.add(String(meta.remoteId))
+    trashedTitles.add(String(meta.title || ''))
   }
   let count = 0
+  const seenTitle = new Set()
   for (let i = 0; i < list.length; i++) {
     const item = list[i]
     const remoteId = String(item.id)
+    const remoteTitle = String(item.title || '')
     // 本地已移入回收站：以本地为准，不再拉回来
     if (trashedRemote.has(remoteId)) continue
+    // 同名作品已在回收站里（早期数据没有 remoteId）：同样不拉回来
+    if (remoteTitle && trashedTitles.has(remoteTitle)) continue
+    // 云端本身就有多条同名副本时只取第一条，避免一次拉出多份
+    if (remoteTitle && seenTitle.has(remoteTitle)) continue
+    if (remoteTitle) seenTitle.add(remoteTitle)
     try {
       const detail = await getRemote(item.id)
       const localId = remoteIdMap.get(String(item.id))
