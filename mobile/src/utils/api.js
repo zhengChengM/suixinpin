@@ -177,7 +177,11 @@ function request(path, options = {}, retried = false) {
         return
       }
       if (statusCode < 200 || statusCode >= 300) {
-        reject(new Error('HTTP ' + statusCode))
+        // 把服务端返回的 detail 透出来，便于定位（如未配置 AppSecret）
+        let detail = ''
+        if (data && typeof data === 'object') detail = data.detail || data.message || ''
+        if (!detail && typeof data === 'string') detail = data.slice(0, 80)
+        reject(new Error(detail ? 'HTTP ' + statusCode + '：' + String(detail).slice(0, 80) : 'HTTP ' + statusCode))
         return
       }
       resolve(statusCode === 204 ? null : data)
