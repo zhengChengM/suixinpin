@@ -52,3 +52,12 @@ app.include_router(uploads.router)
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+# 部署探针：用于确认线上镜像是否已包含最新代码
+BUILD_TAG = "2026-12-12-auth"
+
+
+@app.get("/api/version")
+def version():
+    return {"build": BUILD_TAG}
