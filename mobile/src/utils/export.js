@@ -38,14 +38,14 @@ function isLight(hex) {
 
 // ---------- 场景构建（两端共用同一套布局与绘制指令） ----------
 
-function artScene(data, maxSize) {
+function artScene(data, maxSize, cellCap = 42) {
   // 成品图与编号图使用同一套边界：按豆子所在的分块（10 格）对齐
   const bounds = resolveBounds(data)
   const minX = bounds.minX
   const minY = bounds.minY
   const cols = bounds.cols
   const rows = bounds.rows
-  const cell = Math.max(16, Math.min(42, Math.floor(maxSize / Math.max(cols, rows))))
+  const cell = Math.max(16, Math.min(cellCap, Math.floor(maxSize / Math.max(cols, rows))))
   const pad = Math.round(cell * 1.5)
   const width = cols * cell + pad * 2
   const height = rows * cell + pad * 2
@@ -144,14 +144,14 @@ function resolveBounds(data) {
   return { minX, minY, cols: maxX - minX, rows: maxY - minY, block: true }
 }
 
-function chartScene(data, options, maxSize) {
+function chartScene(data, options, maxSize, cellCap = 46) {
   // 导出边界不紧贴豆子，而是扩展到豆子所在的分块边界，保证区块完整
   const bounds = resolveBounds(data)
   const minX = bounds.minX
   const minY = bounds.minY
   const cols = bounds.cols
   const rows = bounds.rows
-  const cell = Math.max(22, Math.min(46, Math.floor(maxSize / Math.max(cols, rows))))
+  const cell = Math.max(22, Math.min(cellCap, Math.floor(maxSize / Math.max(cols, rows))))
   const pad = Math.round(cell * 1.1)
   // 左侧留出标尺行号，顶部留出列号与分块字母
   const gutter = Math.round(cell * 1.05)
@@ -322,7 +322,19 @@ export function buildScene(kind, cells, options = {}) {
   if (!cells || !cells.length) return null
   const data = normalize(cells)
   const maxSize = options.maxSize || 3600
-  return kind === 'art' ? artScene(data, maxSize) : chartScene(data, options, maxSize)
+  const cap = options.cellCap || (kind === 'art' ? 42 : 46)
+  return kind === 'art'
+    ? artScene(data, maxSize, cap)
+    : chartScene(data, options, maxSize, cap)
+}
+
+// 按目标像素总量调整场景尺寸：小图放大、大图收缩，保证导出图片落在同一像素量级
+export function fitPixels(scene, target = 1800000, maxScale = 4) {
+  if (!scene || !scene.width || !scene.height) return scene
+  let k = Math.sqrt(target / (scene.width * scene.height))
+  if (k > maxScale) k = maxScale
+  if (k > 0.98 && k < 1.02) return scene
+  return scaleScene(scene, k)
 }
 
 // ---------- H5：DOM canvas ----------
@@ -421,17 +433,6 @@ export function scaleScene(scene, scale) {
     return o
   })
   return { width: n(scene.width), height: n(scene.height), ops }
-}
-
-// 超采样放大：场景里单颗豆子有尺寸上限，小图直接导出像素很低，
-// 按倍数重画（矢量放大，不是位图拉伸）以获得高清图
-export function upscaleScene(scene, minW = 1200, maxH = 2400) {
-  if (!scene || !scene.width) return scene
-  let k = minW / scene.width
-  if (k < 1) k = 1
-  if (scene.height * k > maxH) k = maxH / scene.height
-  if (k <= 1.02) return scene
-  return scaleScene(scene, Math.min(k, 4))
 }
 
 function parseHexColor(hex) {

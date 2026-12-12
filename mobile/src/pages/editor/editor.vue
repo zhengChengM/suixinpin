@@ -309,7 +309,7 @@ import {
   renderToUniCanvas,
   renderToCanvasHD,
   scaleScene,
-  upscaleScene,
+  fitPixels,
   saveToAlbum
 } from '@/utils/export'
 
@@ -796,13 +796,14 @@ export default {
           // App / 小程序端：离屏 uni canvas 绘制后保存到相册
           const base = buildScene(kind, cells, {
             title: this.title,
-            maxSize: 1600
+            maxSize: this.isMp ? 3000 : 1600,
+            cellCap: this.isMp ? 160 : undefined
           })
           let path = null
           let tag = ''
           if (this.isMp) {
-            // 高清：Canvas V2 离屏满尺寸绘制后写文件
-            const hd = upscaleScene(base, 1200, 1600)
+            // 高清：Canvas V2 离屏绘制，按目标像素总量调整尺寸后写文件
+            const hd = fitPixels(base, 1800000, 4)
             this.export2dW = hd.width
             this.export2dH = hd.height
             await this.$nextTick()
